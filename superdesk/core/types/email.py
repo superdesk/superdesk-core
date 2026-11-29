@@ -4,6 +4,7 @@ from email.message import EmailMessage as BaseEmailMessage
 
 from pydantic import ConfigDict
 
+from superdesk.core.resources import fields
 from ..config import ConfigModel
 from .model import BaseModel
 from .common import DefaultNoValue
@@ -16,7 +17,7 @@ __all__ = [
     "EmailRequest",
 ]
 
-EmailAddress: TypeAlias = str | tuple[str, str]
+EmailAddress: TypeAlias = fields.StrippedStr | tuple[fields.StrippedStr, fields.StrippedStr]
 
 
 class EmailMessage(BaseEmailMessage):
@@ -56,7 +57,6 @@ class EmailConfig(ConfigModel):
 
 class EmailAttachment(BaseModel):
     model_config = ConfigDict(
-        str_strip_whitespace=True,
         val_json_bytes="base64",  # Decodes incoming Base64 JSON `data` to bytes
         ser_json_bytes="base64",  # Serializes `data` to URL-safe Base64 JSON strings
         arbitrary_types_allowed=True,
@@ -69,15 +69,15 @@ class EmailAttachment(BaseModel):
 
     data: str | bytes
     content_type: str | None = None
-    filename: str | None = None
+    filename: fields.StrippedStr | None = None
     disposition: str = "attachment"
     cid: str | None = None
-    description: str | None = None
+    description: fields.StrippedStr | None = None
     headers: dict | None = None
 
 
 class EmailRequest(BaseModel):
-    subject: str
+    subject: fields.StrippedStr
     recipients: list[EmailAddress]
     text_body: str
     html_body: str | None = None

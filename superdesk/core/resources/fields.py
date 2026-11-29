@@ -20,6 +20,7 @@ from pydantic import (
     WithJsonSchema,
     Field,
     ConfigDict,
+    StringConstraints,
 )
 from pydantic.json_schema import JsonSchemaValue
 from pydantic.dataclasses import dataclass
@@ -257,6 +258,8 @@ class _UTCDatetimeAnnotation(BaseCustomField):
 
 
 UTCDatetime = Annotated[datetime, _UTCDatetimeAnnotation()]
+
+StrippedStr = Annotated[str, StringConstraints(strip_whitespace=True)]
 
 
 def elastic_mapping(mapping: dict[str, Any]) -> WithJsonSchema:
