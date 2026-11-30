@@ -25,7 +25,6 @@ from pydantic import (
 from pydantic.json_schema import JsonSchemaValue
 from pydantic.dataclasses import dataclass
 from bson import ObjectId as BsonObjectId
-from superdesk.core.utils import str_to_date, date_to_str
 
 DefaultModelConfig = ConfigDict(
     arbitrary_types_allowed=True,
@@ -246,6 +245,8 @@ class _UTCDatetimeAnnotation(BaseCustomField):
         _source_type: Any,
         _handler: GetCoreSchemaHandler,
     ) -> core_schema.CoreSchema:
+        from superdesk.core.utils import str_to_date, date_to_str
+
         return core_schema.no_info_before_validator_function(
             str_to_date,
             core_schema.datetime_schema(
