@@ -356,7 +356,7 @@ class ItemSchema(ResourceModel):
 
 
 class BaseContentItem(ResourceModel):
-    id: fields.Keyword = Field(validation_alias="_id", serialization_alias="_id", default="")
+    id: fields.Keyword = Field(alias="_id", default="")
     guid: str | None = None
     uri: Annotated[fields.Keyword | None, validators.validate_iunique_value_async("items", "uri")] = None
     versioncreated: datetime = Field(default_factory=utcnow)
