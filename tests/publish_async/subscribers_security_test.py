@@ -1,5 +1,9 @@
 import json
+
+from bson import ObjectId
+
 from superdesk.tests import TestCase, setup_db_user
+from superdesk.types import SubscriberDestination, SubscribersResource, SubscriberType
 from superdesk.publish_async.resources.subscribers.service import SubscribersService
 
 
@@ -44,3 +48,58 @@ class SubscribersSecurityTestCase(TestCase):
         )
 
         self.assertEqual(response.status_code, 400, "Should return 400 Bad Request when filtering by sensitive field")
+
+    def test_keeps_destination_secrets_when_update_omits_config(self):
+        original = SubscribersResource(
+            id=ObjectId(),
+            name="Subscriber",
+            subscriber_type=SubscriberType.DIGITAL,
+            email="test@example.com",
+            destinations=[
+                SubscriberDestination(
+                    _id="destination-1",
+                    name="Destination",
+                    format="json",
+                    delivery_type="http_push",
+                    config={"password": "secret"},
+                )
+            ],
+        )
+        updates = {
+            "destinations": [
+                {
+                    "_id": "destination-1",
+                    "name": "Destination",
+                    "format": "json",
+                    "delivery_type": "http_push",
+                }
+            ]
+        }
+
+        self.service.keep_destinations_secrets(updates, original)
+
+        self.assertEqual(updates["destinations"][0]["config"], {"password": "secret"})
+
+    async def test_get_subscriber_with_destination_missing_config(self):
+        await setup_db_user(self, None)
+        subscriber = {
+            "name": "No Config Subscriber",
+            "is_active": True,
+            "email": "no-config@example.com",
+            "subscriber_type": "digital",
+            "destinations": [
+                {
+                    "name": "No Config Destination",
+                    "format": "json",
+                    "delivery_type": "http_push",
+                }
+            ],
+        }
+        await self.service.create([subscriber])
+
+        response = await self.test_client.get(f"/api/{self.endpoint}", headers=self.headers)
+
+        self.assertEqual(response.status_code, 200, await response.get_data())
+        items = (await response.get_json())["_items"]
+        item = next(item for item in items if item["name"] == "No Config Subscriber")
+        self.assertIsNone(item["destinations"][0].get("config"))
