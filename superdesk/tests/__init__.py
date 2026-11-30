@@ -434,15 +434,26 @@ async def cleanup_async_db_connections(async_app):
         await _close_async_db_connection(es_async_con)
 
 
-async def setup(context=None, config=None, app_factory=get_app, reset=False, auto_add_apps: bool = True):
-    previous_app = getattr(setup, "app", None)
+async def stop_previous_app(context: Any | None = None, key: str = "app"):
+    previous_app = getattr(context or setup, key, None)
+    if not previous_app:
+        return
 
-    if not previous_app or hasattr(setup, "reset") or config:  # type: ignore[attr-defined]
+    if isinstance(previous_app, SuperdeskAsyncApp):
+        await cleanup_async_db_connections(previous_app)
+    elif isinstance(previous_app, SuperdeskApp):
+        await cleanup_db_connections(previous_app)
+
+    if hasattr(previous_app, "async_app") and isinstance(previous_app.async_app, SuperdeskAsyncApp):
+        await cleanup_async_db_connections(previous_app.async_app)
+
+
+async def setup(context=None, config=None, app_factory=get_app, reset=False, auto_add_apps: bool = True):
+    if not hasattr(setup, "app") or hasattr(setup, "reset") or config:  # type: ignore[attr-defined]
+        await stop_previous_app()
+
         cfg = setup_config(config, auto_add_apps)
         app = app_factory(cfg)  # type: ignore[attr-defined]
-
-        await cleanup_db_connections(app)
-        await cleanup_async_db_connections(app.async_app)
 
         setup.app = app  # type: ignore[attr-defined]
         setup.async_app = setup.app.async_app  # type: ignore[attr-defined]
@@ -644,10 +655,10 @@ class AsyncTestCase(IsolatedAsyncioTestCase):
 
     @classmethod
     async def asyncSetUpClass(cls):
+        await stop_previous_app()
         app_config = setup_config(deepcopy(cls.app_config), False)
         cls.app = SuperdeskAsyncApp(MockWSGI(config=app_config))
-        await cleanup_async_db_connections(cls.app)
-        setattr(setup, "async_app", cls.app)
+        setattr(setup, "app", cls.app)
         await cls.resetDatabase(True)
         cls.app.start()
 
