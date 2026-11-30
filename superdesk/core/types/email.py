@@ -1,10 +1,11 @@
-from typing import TypeAlias, Protocol
+from typing import TypeAlias, Protocol, Any
+import base64
 import email.policy
 from email.message import EmailMessage as BaseEmailMessage
 
-from pydantic import ConfigDict
+from pydantic import ConfigDict, field_validator
 
-from superdesk.core.resources import fields
+from . import fields
 from ..config import ConfigModel
 from .model import BaseModel
 from .common import DefaultNoValue
@@ -67,13 +68,27 @@ class EmailAttachment(BaseModel):
         protected_namespaces=(),
     )
 
-    data: str | bytes
+    data: bytes
     content_type: str | None = None
     filename: fields.StrippedStr | None = None
     disposition: str = "attachment"
     cid: str | None = None
     description: fields.StrippedStr | None = None
     headers: dict | None = None
+
+    @field_validator("data", mode="before")
+    @classmethod
+    def _normalize_data_to_bytes(cls, v: Any) -> bytes:
+        if isinstance(v, bytes):
+            return v
+        elif isinstance(v, str):
+            try:
+                # Attempt to decode as base64 (e.g. from Celery serialization)
+                return base64.b64decode(v, validate=True)
+            except Exception:
+                # Fallback to UTF-8 encoding for plain text strings
+                return v.encode("utf-8")
+        raise TypeError(f"Expected str or bytes for attachment data, got {type(v).__name__}")
 
 
 class EmailRequest(BaseModel):

@@ -3,7 +3,6 @@ import logging
 
 from email.message import MIMEPart, Message
 from email.utils import formataddr, make_msgid, formatdate
-from mimetypes import guess_type
 
 import aiosmtplib
 from quart import has_request_context
@@ -14,6 +13,7 @@ from lxml import etree
 from superdesk.core import get_current_app, get_config
 from superdesk.core.utils import sha, SingletonInstance
 from superdesk.lock import lock, unlock
+from superdesk.storage.utils import get_mimetype
 
 from .types import (
     EmailMessage,
@@ -55,18 +55,19 @@ def _get_recipient_addresses(recipients: list[EmailAddress]) -> str:
     return ", ".join([sanitize_address(recipient) for recipient in recipients])
 
 
-def _get_attachment_content_type(attachment: EmailAttachment) -> str:
-    content_type = attachment.content_type
-    if content_type is None and attachment.filename is not None:
-        content_type = guess_type(attachment.filename)[0]
+def _get_attachment_content_type(attachment: EmailAttachment) -> tuple[str, str]:
+    content_type = get_mimetype(
+        content=attachment.data,
+        filename=attachment.filename,
+        content_type=attachment.content_type,
+    )
 
-    if content_type is None:
-        if isinstance(attachment.data, str):
-            content_type = "text/plain"
-        else:
-            content_type = "application/octet-stream"
+    # Ensure a valid MIME type fallback in case `get_mimetype` returns `None` or an invalid string
+    if not content_type or "/" not in content_type:
+        content_type = "application/octet-stream"
 
-    return content_type
+    maintype, subtype = content_type.split("/", 2)
+    return maintype, subtype
 
 
 MAX_LINE_LENGTH = 998 - 50  # RFC 5322 - buffer for html indentation
@@ -144,12 +145,7 @@ def _get_message_from_request(request: EmailRequest) -> EmailMessage:
     # We have attachments, make sure to add them to the appropriate part of the email request
     target_container: MIMEPart
     for attachment in request.attachments:
-        maintype, subtype = _get_attachment_content_type(attachment).split("/")
-
-        # Encode str payloads to bytes: a str routes to set_text_content() which rejects
-        # maintype/subtype and raises a TypeError; bytes routes to set_bytes_content() (base64).
-        data = attachment.data.encode("utf-8") if isinstance(attachment.data, str) else attachment.data
-
+        maintype, subtype = _get_attachment_content_type(attachment)
         attachment_kwargs: dict = dict(
             maintype=maintype,
             subtype=subtype,
@@ -165,10 +161,10 @@ def _get_message_from_request(request: EmailRequest) -> EmailMessage:
             if not html_part:
                 raise ValueError("Unable to add attachment, html_body not found in email request")
 
-            html_part.add_related(data, cid=f"<{attachment.cid}>", **attachment_kwargs)
+            html_part.add_related(attachment.data, cid=f"<{attachment.cid}>", **attachment_kwargs)
             target_container = html_part
         else:
-            msg.add_attachment(data, **attachment_kwargs)
+            msg.add_attachment(attachment.data, **attachment_kwargs)
             target_container = msg
 
         if attachment.description:

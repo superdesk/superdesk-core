@@ -9,8 +9,7 @@ if TYPE_CHECKING:
     from superdesk.core.types.fields import *  # noqa: F401, F403
 
 warnings.warn(
-    "'superdesk.core.resources.fields' is deprecated; "
-    "use 'superdesk.core.types.fields' instead.",
+    "'superdesk.core.resources.fields' is deprecated; " "use 'superdesk.core.types.fields' instead.",
     DeprecationWarning,
     stacklevel=2,
 )

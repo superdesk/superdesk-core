@@ -1,7 +1,7 @@
 from email.parser import Parser
 from email.header import decode_header
 
-from superdesk.core.types import EmailMessage, EmailRequest
+from superdesk.core.types import EmailMessage, EmailRequest, EmailAttachment
 from superdesk.core.emails import handle_long_lines_html
 from superdesk.tests import TestCase
 
@@ -99,3 +99,23 @@ class SuperdeskMessageTestCase(TestCase):
             )
             assert len(outbox) == 1
             assert "foo" == outbox[0].subject
+
+    async def test_email_attachment_celery_roundtrip(self):
+        original_binary = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+        original_text = "BEGIN:VCALENDAR\nVERSION:2.0\nEND:VCALENDAR"
+        req = EmailRequest(
+            subject="Test Attachments",
+            recipients=["test@me.you"],
+            text_body="Test",
+            attachments=[
+                EmailAttachment(filename="image.png", data=original_binary),
+                EmailAttachment(filename="invite.ics", data=original_text),
+            ],
+        )
+
+        # Simulate Celery JSON serialization and deserialization
+        json_dict = req.to_dict(mode="json")
+        restored_req = EmailRequest.from_dict(json_dict)
+
+        assert restored_req.attachments[0].data == original_binary
+        assert restored_req.attachments[1].data == original_text.encode("utf-8")
