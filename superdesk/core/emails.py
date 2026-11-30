@@ -247,7 +247,7 @@ class EmailFactory(SingletonInstance):
         if not sender:
             return None
         elif sender_name:
-            return sender, sender_name
+            return sender_name, sender
         else:
             return sender
 
