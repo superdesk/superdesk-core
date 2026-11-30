@@ -300,7 +300,7 @@ class EmailFactory(SingletonInstance):
                     # As SMTP is a sequential protocol, we can't send multiple emails in parallel with the 1 connection
                     # If parallel sending is required, consider using multiple connections
                     # or send multiple celery tasks (so they're picked up by different workers)
-                    await self._send(client, request)
+                    await self._send(client, request, raise_exceptions)
 
 
 SMTP_RETRY_ERRORS = (
