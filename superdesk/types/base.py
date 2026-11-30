@@ -391,15 +391,17 @@ class BaseContentItem(ResourceModel):
     @model_validator(mode="before")
     @classmethod
     def populate_ids(cls, data: "BaseContentItem | dict") -> "BaseContentItem | dict":
-        # raise Exception("Not implemented")
         if isinstance(data, BaseContentItem):
             return data
 
-        if not data.get("guid") and not data.get("_id"):
+        item_id = data.get("_id") or data.get("id")
+        guid = data.get("guid")
+
+        if not guid and not item_id:
             data["_id"] = data["guid"] = generate_guid(type=GUID_NEWSML)
-        elif data.get("guid") and not data.get("_id"):
+        elif guid and not item_id:
             data["_id"] = data["guid"]
-        elif not data.get("guid") and data.get("_id"):
+        elif not guid and item_id:
             data["guid"] = data["_id"]
 
         return data
