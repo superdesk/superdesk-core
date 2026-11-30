@@ -67,8 +67,12 @@ class SubscribersService(AsyncResourceService[SubscribersResource]):
             dest_id = get_subscriber_destination_id(destination)
             for update_destination in updates_destinations:
                 if dest_id == update_destination.get("_id"):
+                    update_config = update_destination.get("config")
+                    if update_config is None:
+                        update_config = {}
+                        update_destination["config"] = update_config
                     for field, value in destination.config.items():
-                        update_destination["config"].setdefault(field, value)
+                        update_config.setdefault(field, value)
         # ensure all destinations have _id
         for destination_dict in updates_destinations:
             if destination_dict.get("_id") is None:

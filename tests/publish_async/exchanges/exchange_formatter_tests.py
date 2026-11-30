@@ -14,6 +14,7 @@ from superdesk.types import (
     PublishQueueState,
 )
 from superdesk.publish_async.formatters import BasePublishExchangeFormatter
+from superdesk.publish_async.publish_cache import PublishCache
 from superdesk.publish.formatters import Formatter, NINJS2Formatter, FormatReturnType
 from superdesk.metadata.item import INGEST_ID
 from superdesk import get_resource_service
@@ -95,6 +96,34 @@ class BaseExchangeFormatterTestCase(TestCase):
 
         self.assertEqual(publish_queue["dest_3"].state, PublishQueueState.ERROR)
         self.assertEqual(publish_queue["dest_3"].error_message, "Mock formatter failed")
+
+    async def test_resend_queue_item_uses_subscriber_destination_credentials(self):
+        destination = next(
+            destination for destination in self.subscriber.destinations or [] if destination._id == "dest_2"
+        )
+        destination.config = {"secret_access_key": "destination-secret"}
+        item = dict(_id="resend-item", guid="resend-item", type="text", _current_version=1)
+        request = PublishRequest(
+            item=item,
+            item_id="resend-item",
+            operation="resend",
+            published_state="published",
+            item_type="text",
+        )
+
+        await PublishCache.init(force=True)
+        await self.formatter.get_request_tasks(request, PublishRequestResponse(subscribers=[self.subscriber]))
+
+        publish_queue = {
+            queue.destination._id: queue
+            async for queue in PublishQueueResource.get_service().get_all()
+            if queue.destination and queue.destination._id == destination._id
+        }
+        queue_item = publish_queue["dest_2"]
+        self.assertEqual(
+            queue_item.destination.config if queue_item.destination else None,
+            {"secret_access_key": "destination-secret"},
+        )
 
     async def test_sets_queue_lifecycle_start_from_lifecycle_started_at(self):
         lifecycle_started_at = utcnow() - timedelta(minutes=10)
