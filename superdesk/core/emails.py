@@ -144,6 +144,19 @@ def _get_message_from_request(request: EmailRequest) -> EmailMessage:
 
     # We have attachments, make sure to add them to the appropriate part of the email request
     target_container: MIMEPart
+
+    def get_inserted_message() -> Message | None:
+        payload = target_container.get_payload()
+
+        if not payload or not isinstance(payload, list):
+            return None
+
+        try:
+            last_part = payload[-1]
+            return last_part if isinstance(last_part, Message) else None
+        except IndexError:
+            return None
+
     for attachment in request.attachments:
         maintype, subtype = _get_attachment_content_type(attachment)
         attachment_kwargs: dict = dict(
@@ -151,8 +164,6 @@ def _get_message_from_request(request: EmailRequest) -> EmailMessage:
             subtype=subtype,
             filename=attachment.filename,
         )
-        if attachment.headers:
-            attachment_kwargs["headers"] = attachment.headers
 
         if attachment.cid:
             # If this Attachment has a CID, then we assume it's for embedding into the email
@@ -167,12 +178,19 @@ def _get_message_from_request(request: EmailRequest) -> EmailMessage:
             msg.add_attachment(attachment.data, **attachment_kwargs)
             target_container = msg
 
+        if not (new_message := get_inserted_message()):
+            continue
+
+        headers = attachment.headers or {}
         if attachment.description:
-            payload = target_container.get_payload()
-            if isinstance(payload, list) and payload:
-                last_part = payload[-1]
-                if isinstance(last_part, Message):
-                    last_part["Content-Description"] = attachment.description
+            headers["Content-Description"] = attachment.description
+
+        if headers:
+            for key, value in headers.items():
+                if key in new_message:
+                    new_message.replace_header(key, value)
+                else:
+                    new_message.add_header(key, value)
 
     return msg
 
