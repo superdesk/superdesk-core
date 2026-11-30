@@ -979,6 +979,20 @@ MAIL_DEFAULT_SENDER = MAIL_USERNAME or "superdesk@localhost"
 #:
 MAIL_USE_CELERY = None
 
+#: Optional default email sender name
+#:
+#: ..versionadded: 3.7
+#:
+EMAIL_DEFAULT_SENDER_NAME = env("EMAIL_DEFAULT_SENDER_NAME", None)
+
+#: Optional language to Email Sender map
+#: When sending an email, the system will attempt to use the sender from this map
+#: based on the language from the user profile, falling back to ``EMAIL_DEFAULT_SENDER_NAME`` if not found
+#:
+#: ..versionadded: 3.7
+#:
+EMAIL_SENDER_NAME_LANGUAGE_MAP = {}
+
 _MAIL_FROM = env("MAIL_FROM", MAIL_USERNAME)
 
 #: list of admin emails - get error notifications by default

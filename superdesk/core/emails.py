@@ -243,10 +243,29 @@ class EmailFactory(SingletonInstance):
             password=None if not config.password else config.password,
         )
 
-    def get_address(self, sender: str | None, sender_name: str | None) -> EmailAddress | None:
+    def get_default_sender_name(self, language: str | None) -> str:
+        if language:
+            try:
+                return get_config(dict[str, str], "EMAIL_SENDER_NAME_LANGUAGE_MAP", {})[language]
+            except (KeyError, TypeError):
+                pass
+
+        return get_config(str, "EMAIL_DEFAULT_SENDER_NAME")
+
+    def get_address(
+        self, sender: tuple[str, str] | str | None, sender_name: str | None = None, language: str | None = None
+    ) -> EmailAddress | None:
+        if isinstance(sender, tuple):
+            return sender
+        elif sender is None:
+            sender = get_config(str, "MAIL_DEFAULT_SENDER")
+
         if not sender:
             return None
-        elif sender_name:
+        elif not sender_name:
+            sender_name = self.get_default_sender_name(language)
+
+        if sender_name:
             return sender_name, sender
         else:
             return sender
