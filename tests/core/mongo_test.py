@@ -61,6 +61,7 @@ class MongoClientTestCase(AsyncTestCase):
 
     def test_init_indexes(self):
         db = self.app.mongo.get_db("users_async")
+        db.drop_collection("users_async")
 
         indexes = db.get_collection("users_async").index_information()
         self.assertIsNone(indexes.get("users_name_1"))
