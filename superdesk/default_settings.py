@@ -975,13 +975,13 @@ MAIL_DEFAULT_SENDER = env("MAIL_DEFAULT_SENDER", MAIL_USERNAME or "superdesk@loc
 #: False: Send all emails in current asyncio event loop
 #: None: Send email using celery, if inside Quart context, otherwise sends in current asyncio event loop
 #:
-#: .. versionadded:: 3.7
+#: .. versionadded:: 3.8
 #:
 MAIL_USE_CELERY = None
 
 #: Optional default email sender name
 #:
-#: ..versionadded: 3.7
+#: .. versionadded:: 3.8
 #:
 EMAIL_DEFAULT_SENDER_NAME = env("EMAIL_DEFAULT_SENDER_NAME", None)
 
@@ -989,7 +989,7 @@ EMAIL_DEFAULT_SENDER_NAME = env("EMAIL_DEFAULT_SENDER_NAME", None)
 #: When sending an email, the system will attempt to use the sender from this map
 #: based on the language from the user profile, falling back to ``EMAIL_DEFAULT_SENDER_NAME`` if not found
 #:
-#: ..versionadded: 3.7
+#: .. versionadded:: 3.8
 #:
 EMAIL_SENDER_NAME_LANGUAGE_MAP = {}
 
