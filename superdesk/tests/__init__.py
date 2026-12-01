@@ -392,12 +392,8 @@ async def _close_async_db_connection(con: AsyncElasticsearch):
     await con.close()
 
 
-async def cleanup_db_connections(current_app):
+async def cleanup_db_connections(previous_app):
     # Close all connections the MongoDB and Elasticsearch and clear app extension dicts
-
-    previous_app = getattr(setup, "app", None)
-    if not previous_app:
-        return
 
     async with previous_app.app_context():
         for mongo_con in previous_app.data.mongo.driver.values():
@@ -414,8 +410,8 @@ async def cleanup_db_connections(current_app):
         for es_async_con in previous_app.data.elastic_async.elastics.values():
             await _close_async_db_connection(es_async_con)
 
-    current_app.extensions["pymongo"] = {}
-    current_app.extensions["pymongo_async"] = {}
+    previous_app.extensions["pymongo"] = {}
+    previous_app.extensions["pymongo_async"] = {}
 
 
 async def cleanup_async_db_connections(async_app):
