@@ -396,7 +396,15 @@ class AppInitializeWithDataCommand(superdesk.Command):
                         for item in data:
                             if not item.get(config.ETAG):
                                 item.setdefault(config.ETAG, "init")
-                        service.post(data)
+
+                        if entity_name == "vocabularies":
+                            # Create Vocabulary documents 1 at a time
+                            # as some CVs use `link_vocab` and `link_field` to link CV items
+                            # otherwise an exception would be thrown if it doesn't exist
+                            for item in data:
+                                service.post([item])
+                        else:
+                            service.post(data)
 
                     if existing_data and do_patch:
                         for item in existing_data:
