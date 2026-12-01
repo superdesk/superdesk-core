@@ -3,7 +3,7 @@ import base64
 import email.policy
 from email.message import EmailMessage as BaseEmailMessage
 
-from pydantic import ConfigDict, field_validator
+from pydantic import ConfigDict, ValidationInfo, field_validator
 
 from . import fields
 from ..config import ConfigModel
@@ -78,16 +78,18 @@ class EmailAttachment(BaseModel):
 
     @field_validator("data", mode="before")
     @classmethod
-    def _normalize_data_to_bytes(cls, v: Any) -> bytes:
+    def _normalize_data_to_bytes(cls, v: Any, info: ValidationInfo) -> bytes:
         if isinstance(v, bytes):
             return v
         elif isinstance(v, str):
-            try:
-                # Attempt to decode as base64 (e.g. from Celery serialization)
-                return base64.b64decode(v, validate=True)
-            except Exception:
-                # Fallback to UTF-8 encoding for plain text strings
+            is_serialized = info.mode == "json" or (info.context or {}).get("serialized") is True
+            if not is_serialized:
                 return v.encode("utf-8")
+
+            try:
+                return base64.b64decode(v, altchars=b"-_", validate=True)
+            except ValueError as e:
+                raise ValueError("Invalid Base64-encoded attachment data") from e
         raise TypeError(f"Expected str or bytes for attachment data, got {type(v).__name__}")
 
 

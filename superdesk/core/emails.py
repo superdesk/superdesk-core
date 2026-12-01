@@ -388,7 +388,7 @@ async def send_email_async(
     soft_time_limit=120,
 )
 async def send_email_pydantic(request_dict: dict, raise_exceptions: bool = False) -> None:
-    request = EmailRequest.from_dict(request_dict)
+    request = EmailRequest.from_dict(request_dict, context={"serialized": True})
     # Make sure we're sending the email in the current asyncio event loop
     request.use_celery = False
     await EmailFactory().send(request, raise_exceptions)

@@ -100,8 +100,29 @@ class SuperdeskMessageTestCase(TestCase):
             assert len(outbox) == 1
             assert "foo" == outbox[0].subject
 
+    async def test_email_attachment_preserves_base64_looking_text(self):
+        attachment = EmailAttachment(filename="test.txt", data="test")
+        assert attachment.data == b"test"
+
+        attachment.data = "test"
+        assert attachment.data == b"test"
+
+    async def test_email_attachment_json_roundtrip_url_safe_base64(self):
+        original_binary = b"\xfb\xff"
+        attachment = EmailAttachment(filename="binary.bin", data=original_binary)
+
+        restored_attachment = EmailAttachment.model_validate_json(attachment.model_dump_json())
+
+        assert restored_attachment.data == original_binary
+
+    async def test_email_attachment_rejects_invalid_serialized_data(self):
+        with self.assertRaises(ValueError):
+            EmailAttachment.model_validate(
+                {"filename": "invalid.bin", "data": "not-base64!"}, context={"serialized": True}
+            )
+
     async def test_email_attachment_celery_roundtrip(self):
-        original_binary = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+        original_binary = b"\xfb\xff"
         original_text = "BEGIN:VCALENDAR\nVERSION:2.0\nEND:VCALENDAR"
         req = EmailRequest(
             subject="Test Attachments",
@@ -115,7 +136,7 @@ class SuperdeskMessageTestCase(TestCase):
 
         # Simulate Celery JSON serialization and deserialization
         json_dict = req.to_dict(mode="json")
-        restored_req = EmailRequest.from_dict(json_dict)
+        restored_req = EmailRequest.from_dict(json_dict, context={"serialized": True})
 
         assert restored_req.attachments[0].data == original_binary
         assert restored_req.attachments[1].data == original_text.encode("utf-8")
