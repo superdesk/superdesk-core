@@ -402,7 +402,7 @@ class BaseContentItem(ResourceModel):
         elif guid and not item_id:
             data["_id"] = data["guid"]
         elif not guid and item_id:
-            data["guid"] = data["_id"]
+            data["guid"] = item_id
 
         return data
 
