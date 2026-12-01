@@ -409,7 +409,14 @@ async def import_file(entity_name, path, file_name, index_params, do_patch=False
                         if not item.get(ETAG):
                             item.setdefault(ETAG, "init")
 
-                    if hasattr(service, "post_async"):
+                    if entity_name == "vocabularies":
+                        # Create Vocabulary documents 1 at a time
+                        # as some CVs use `link_vocab` and `link_field` to link CV items
+                        # otherwise an exception would be thrown if it doesn't exist
+                        for item in data:
+                            # We know `vocabularies` service has `post_async`, so use it without checking
+                            await service.post_async([item])
+                    elif hasattr(service, "post_async"):
                         await service.post_async(data)
                     else:
                         service.post(data)
