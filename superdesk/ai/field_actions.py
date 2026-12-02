@@ -13,8 +13,20 @@ from dataclasses import dataclass, field
 from html import unescape
 from typing import Mapping, NamedTuple
 
-from .article_html import ProtectedBlock, clean_html, no_answer_error, parse_fields, protect_blocks, restore_blocks
-from .prompts import has_markup, to_plain_text
+from quart_babel import gettext
+
+from .article_html import (
+    ProtectedBlock,
+    UnreadableHTMLError,
+    clean_html,
+    has_markup,
+    no_answer_error,
+    parse_fields,
+    protect_blocks,
+    restore_blocks,
+    to_plain_text,
+)
+from .errors import AIAnswerError
 
 #: The field whose media keys are the item's ``associations``, and whose length ``max_characters`` limits
 BODY_FIELD = "body_html"
@@ -133,7 +145,11 @@ class FieldsRequest:
 
         for name, sent in self._fields.items():
             if sent.is_html:
-                cleaned = clean_html(parsed[name])
+                try:
+                    cleaned = clean_html(parsed[name])
+                except UnreadableHTMLError:
+                    raise AIAnswerError(gettext("The AI provider answered with HTML that could not be read."))
+
                 if not cleaned.strip():
                     raise no_answer_error()
 

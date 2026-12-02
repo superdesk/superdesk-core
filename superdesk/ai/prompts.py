@@ -13,9 +13,7 @@ from typing import Any, Mapping
 
 from quart_babel import gettext
 
-from superdesk.text_utils import get_text
-
-from .article_html import PLACEHOLDER_ATTR, render_fields
+from .article_html import PLACEHOLDER_ATTR, render_fields, to_plain_text
 from .errors import AIErrorKind, AIProviderError, NotSupportedError
 from .models import AIActionType, AIUserAction
 
@@ -136,15 +134,6 @@ _LIST_MARKER_RE = re.compile(r"^\s*(?:[-*•]+|\d+[.)])\s*")
 # An article tag inside the content, which would let the content end the article early and have
 # what follows read as instructions
 _ARTICLE_TAG_RE = re.compile(r"<(\s*/?\s*article)", re.IGNORECASE)
-
-_LINE_BREAKS_RE = re.compile(r"\s*\n\s*")
-
-# Something shaped like a tag, a comment or a declaration
-_MARKUP_RE = re.compile(r"<[a-zA-Z/!?][^<>]*>")
-
-# A ``<`` that does not start one of those, which the HTML parser would still read as the start of a
-# tag and drop the rest of the answer with ("Why A<B matters" would come back as "Why A")
-_BARE_LESS_THAN_RE = re.compile(r"<(?![a-zA-Z/!?][^<>]*>)")
 
 # Markdown code fence around a whole answer, which several models add even in JSON mode
 _CODE_FENCE_RE = re.compile(r"^\s*```[a-zA-Z]*\s*\n?|\n?\s*```\s*$")
@@ -291,30 +280,6 @@ def parse_suggestions(content: str, count: int, plain_text: bool = True) -> list
         suggestions = [text for text in (to_plain_text(suggestion) for suggestion in suggestions) if text]
 
     return suggestions[:count]
-
-
-def has_markup(text: str) -> bool:
-    return _MARKUP_RE.search(text) is not None
-
-
-def to_plain_text(suggestion: str) -> str:
-    """Drop any markup from an answer, which is meant to be plain text
-
-    The prompt asks for no formatting, so markup is either a provider ignoring that or an article
-    that talked the provider into writing some. Clients still have to insert answers as text.
-
-    """
-
-    if not has_markup(suggestion):
-        return suggestion
-
-    # The <div> keeps a whole document a fragment: `get_text` drops the text directly inside <body>,
-    # and lxml refuses a string that opens with an XML declaration naming an encoding.
-    # Blocks and line breaks become a space, so the text on either side of them does not run together
-    markup = "<div>" + _BARE_LESS_THAN_RE.sub("&lt;", suggestion) + "</div>"
-    text = get_text(markup, content="html", lf_on_block=True)
-
-    return _LINE_BREAKS_RE.sub(" ", text).strip()
 
 
 def _parse_json_suggestions(content: str) -> list[str] | None:

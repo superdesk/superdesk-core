@@ -183,6 +183,12 @@ class ReadAnswerTestCase(IsolatedAsyncioTestCase):
         with self.assertRaises(AIAnswerError):
             request.read_answer(echo(request, **{"body_html.caption.0": "<i></i>"}))
 
+    async def test_an_html_answer_the_parser_cannot_read_is_an_error(self):
+        request = FieldsRequest({"body_html": "<p>Body</p>"})
+
+        with self.assertRaises(AIAnswerError):
+            request.read_answer(echo(request, body_html="<html><head><title>Un</title></head></html>"))
+
     async def test_a_block_the_provider_dropped_is_an_error(self):
         request = FieldsRequest({"body_html": f"<p>Text</p>{IMAGE}"})
 

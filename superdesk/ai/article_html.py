@@ -17,6 +17,8 @@ from lxml import html as lxml_html
 from lxml.html import clean
 from quart_babel import gettext
 
+from superdesk.text_utils import get_text
+
 from .errors import AIAnswerError
 
 #: Placeholders are ``<hr>`` because a void element cannot swallow the text after it, however the
@@ -24,6 +26,8 @@ from .errors import AIAnswerError
 PLACEHOLDER_ATTR = "data-sd-block"
 
 MULTI_LINE_QUOTE_CLASS = "multi-line-quote"
+
+CUSTOM_EDITOR_TAG_ATTR = "custom-editor-tag-id"
 
 #: Tags the editor reads back from the HTML of a field. Anything else is removed, keeping its text.
 ALLOWED_TAGS = frozenset(
@@ -43,6 +47,8 @@ ALLOWED_TAGS = frozenset(
         "s",
         "sub",
         "sup",
+        "code",
+        "span",
         "a",
         "br",
         "ul",
@@ -63,11 +69,13 @@ ALLOWED_TAGS = frozenset(
 
 _KILLED_TAGS = frozenset({"script", "style", "head"})
 
-#: ``data-attachment`` is how the editor links to an attachment, such a link has no ``href``
+#: ``data-attachment`` is how the editor links to an attachment, such a link has no ``href``. A span
+#: is kept only as a custom editor tag.
 _ALLOWED_ATTRS: Mapping[str, frozenset[str]] = {
     "a": frozenset({"href", "target", "data-attachment"}),
     "div": frozenset({"class"}),
     "hr": frozenset({PLACEHOLDER_ATTR}),
+    "span": frozenset({CUSTOM_EDITOR_TAG_ATTR}),
 }
 
 _ALL_ALLOWED_ATTRS = frozenset().union(*_ALLOWED_ATTRS.values())
@@ -82,20 +90,20 @@ _VOID_TAGS = frozenset({"img"})
 # The editor builds a block from its association only for these two types, others are plain embeds
 _MEDIA_COMMENT_RE = re.compile(r'^\s*EMBED START (?:Image|Video) \{id: "([^"]*)"\}')
 
-# A code embed's description wins over a figcaption, as the embed code can have its own figcaption.
+# The caption of a code embed is its description, never a figcaption of the embed code.
 # Groups: opening tag, text, closing tag.
-_CAPTION_RES = (
-    re.compile(
-        r"(<p\b[^>]*\bclass\s*=\s*[\"'][^\"']*\bembed-block__description\b[^\"']*[\"'][^>]*>)(.*?)(</p\s*>)",
-        re.IGNORECASE | re.DOTALL,
-    ),
-    re.compile(r"(<figcaption\b[^>]*>)(.*?)(</figcaption\s*>)", re.IGNORECASE | re.DOTALL),
-)
-
-# Attribute values before ``alt`` may hold a ``>``
-_ALT_RE = re.compile(
-    r"""(<(?:img|video|audio)\b(?:[^>"']|"[^"]*"|'[^']*')*?\salt\s*=\s*)(["'])(.*?)\2""",
+_DESCRIPTION_RE = re.compile(
+    r"(<p\b[^>]*\bclass\s*=\s*[\"'][^\"']*\bembed-block__description\b[^\"']*[\"'][^>]*>)(.*?)(</p\s*>)",
     re.IGNORECASE | re.DOTALL,
+)
+_FIGCAPTION_RE = re.compile(r"(<figcaption\b[^>]*>)(.*?)(</figcaption\s*>)", re.IGNORECASE | re.DOTALL)
+_CODE_EMBED_RE = re.compile(r"<div\b[^>]*\bclass\s*=\s*[\"'](?:[^\"']*\s)?embed-block[\s\"']", re.IGNORECASE)
+
+# Attribute values before ``alt`` may hold a ``>``. The editor does not escape quotes in alt text, so
+# an alt value not followed by the end of the attribute is not matched rather than read in part.
+_ALT_RE = re.compile(
+    r"""<(?:img|video|audio)\b(?:[^>"']|"[^"]*"|'[^']*')*?\salt\s*=\s*(?:"(?P<dq>[^"]*)"|'(?P<sq>[^']*)')(?=[\s/>])""",
+    re.IGNORECASE,
 )
 
 # A placeholder as a provider may write it back, closed or not, in any quote style
@@ -112,10 +120,23 @@ _STRAY_FIELD_TAG_RE = re.compile(r"<\s*/?\s*field\b", re.IGNORECASE)
 # Escaped in the content, so it cannot close its section
 _FIELD_TAG_RE = re.compile(r"<(\s*/?\s*field)", re.IGNORECASE)
 
+_LINE_BREAKS_RE = re.compile(r"\s*\n\s*")
+
+# Something shaped like a tag, a comment or a declaration
+_MARKUP_RE = re.compile(r"<[a-zA-Z/!?][^<>]*>")
+
+# A ``<`` that does not start one of those, which the HTML parser would still read as the start of a
+# tag and drop the rest of the answer with ("Why A<B matters" would come back as "Why A")
+_BARE_LESS_THAN_RE = re.compile(r"<(?![a-zA-Z/!?][^<>]*>)")
+
 _FIELD_SECTION_RE = re.compile(
     r"<field\s+name\s*=\s*(?P<quote>[\"'])(?P<name>.*?)(?P=quote)\s*>(?P<content>.*?)</field\s*>",
     re.IGNORECASE | re.DOTALL,
 )
+
+
+class UnreadableHTMLError(ValueError):
+    pass
 
 
 @dataclass(frozen=True)
@@ -238,7 +259,9 @@ def _placeholder(number: int) -> str:
 
 
 def _caption_match(block_html: str) -> re.Match | None:
-    return next((match for pattern in _CAPTION_RES if (match := pattern.search(block_html))), None)
+    pattern = _DESCRIPTION_RE if _CODE_EMBED_RE.search(block_html) else _FIGCAPTION_RE
+
+    return pattern.search(block_html)
 
 
 def _caption_text(block_html: str) -> str | None:
@@ -246,17 +269,21 @@ def _caption_text(block_html: str) -> str | None:
     if match is None:
         return None
 
-    markup = match.group(2)
-    if not markup.strip():
-        return ""
+    return unescape(to_plain_text(match.group(2))).strip()
 
-    return lxml_html.fragment_fromstring(markup, create_parent="div").text_content().strip()
+
+def _alt_span(block_html: str) -> tuple[int, int] | None:
+    match = _ALT_RE.search(block_html)
+    if match is None:
+        return None
+
+    return match.span("dq") if match.group("dq") is not None else match.span("sq")
 
 
 def _alt_text(block_html: str) -> str | None:
-    match = _ALT_RE.search(block_html)
+    span = _alt_span(block_html)
 
-    return unescape(match.group(3)) if match else None
+    return unescape(block_html[span[0] : span[1]]) if span else None
 
 
 def protect_blocks(html: str, first_number: int = 0) -> tuple[str, list[ProtectedBlock]]:
@@ -318,8 +345,8 @@ def restore_blocks(
     appearing = [int(number) for number in _PLACEHOLDER_RE.findall(html)]
     found = Counter(appearing)
 
-    unknown = sorted(number for number in found if number not in numbers)
-    if unknown:
+    unknown = [number for number in found if number not in numbers]
+    if unknown or len(_ANY_PLACEHOLDER_RE.findall(html)) > len(appearing):
         raise AIAnswerError(
             gettext("The AI provider added an item that is not part of the article. Nothing was changed."),
         )
@@ -366,11 +393,11 @@ def _with_texts(block: ProtectedBlock, caption: str | None, alt: str | None) -> 
         html = html[: match.start(2)] + escape(caption, quote=False) + html[match.end(2) :]
 
     if alt is not None:
-        match = _ALT_RE.search(html)
-        if match is None:
+        span = _alt_span(html)
+        if span is None:
             raise ValueError("The block has no alt attribute to write the alt text in")
 
-        html = html[: match.start(3)] + escape(alt, quote=True) + html[match.end(3) :]
+        html = html[: span[0]] + escape(alt, quote=True) + html[span[1] :]
 
     return html
 
@@ -381,7 +408,11 @@ def clean_html(html: str) -> str:
     if not html.strip():
         return ""
 
-    root = lxml_html.fragment_fromstring(html, create_parent="div")
+    try:
+        root = lxml_html.fragment_fromstring(html, create_parent="div")
+    except (AssertionError, ValueError, etree.LxmlError) as error:
+        # lxml asserts on a document with a head and no body, and refuses an encoding declaration
+        raise UnreadableHTMLError() from error
     cleaner = clean.Cleaner(
         allow_tags=ALLOWED_TAGS,
         remove_unknown_tags=False,
@@ -410,6 +441,8 @@ def _narrow(root: lxml_html.HtmlElement) -> None:
             del element.attrib[name]
 
         if tag == "div" and element.get("class") != MULTI_LINE_QUOTE_CLASS:
+            element.drop_tag()
+        elif tag == "span" and CUSTOM_EDITOR_TAG_ATTR not in element.attrib:
             element.drop_tag()
         elif tag == "hr" and PLACEHOLDER_ATTR not in element.attrib:
             element.drop_tree()
@@ -464,3 +497,21 @@ def no_answer_error() -> AIAnswerError:
     """The field is not named, section names (``body_html.caption.0``) mean nothing to an editor"""
 
     return AIAnswerError(gettext("The AI provider left part of the article unanswered. Nothing was changed."))
+
+
+def has_markup(text: str) -> bool:
+    return _MARKUP_RE.search(text) is not None
+
+
+def to_plain_text(text: str) -> str:
+    """Drop any markup from a text meant to be plain, keeping the lines apart"""
+
+    if not has_markup(text):
+        return text
+
+    # The <div> keeps a whole document a fragment: `get_text` drops the text directly inside <body>,
+    # and lxml refuses a string that opens with an XML declaration naming an encoding.
+    # Blocks and line breaks become a space, so the text on either side of them does not run together
+    markup = "<div>" + _BARE_LESS_THAN_RE.sub("&lt;", text) + "</div>"
+
+    return _LINE_BREAKS_RE.sub(" ", get_text(markup, content="html", lf_on_block=True)).strip()

@@ -12,6 +12,7 @@ from unittest import IsolatedAsyncioTestCase
 
 from superdesk.ai.article_html import (
     ProtectedBlock,
+    UnreadableHTMLError,
     clean_html,
     parse_fields,
     protect_blocks,
@@ -220,6 +221,28 @@ class ProtectBlocksTestCase(IsolatedAsyncioTestCase):
         for leftover in ("EMBED", "figure", "iframe", "script", "data-association-key", "custom-block", "Nested"):
             self.assertNotIn(leftover, text)
 
+    async def test_an_alt_text_with_an_unescaped_quote_is_not_read_in_part(self):
+        html = '<figure><img src="x.jpg" alt="President says "no" to the deal" /><figcaption>Cap</figcaption></figure>'
+        text, blocks = protect_blocks(IMAGE.replace('alt="Pineapple alt"', 'alt="President says "no" to the deal"'))
+
+        self.assertIsNone(blocks[0].alt)
+        self.assertEqual(restore_blocks(text, blocks), blocks[0].html)
+        self.assertIsNone(protect_blocks(html)[1][0].alt)
+
+    async def test_a_caption_of_several_lines_keeps_them_apart(self):
+        for figcaption in ("<p>First.</p><p>Second.</p>", "First.<br>Second."):
+            with self.subTest(figcaption):
+                _, blocks = protect_blocks(f"<figure><img src='x' /><figcaption>{figcaption}</figcaption></figure>")
+
+                self.assertEqual(blocks[0].caption, "First. Second.")
+
+    async def test_a_code_embed_without_a_description_has_no_caption_even_with_a_figcaption_in_its_code(self):
+        embed = '<div class="embed-block"><figure><blockquote>x</blockquote><figcaption>Source: <a href="u">S</a></figcaption></figure></div>'
+
+        _, blocks = protect_blocks(embed)
+
+        self.assertIsNone(blocks[0].caption)
+
 
 class RestoreBlocksTestCase(IsolatedAsyncioTestCase):
     def blocks(self) -> list[ProtectedBlock]:
@@ -262,6 +285,9 @@ class RestoreBlocksTestCase(IsolatedAsyncioTestCase):
             restore_blocks(f"{placeholder(0)}{placeholder(1)}{placeholder(2)}", self.blocks())
 
         self.assertIn("added an item that is not part of the article", context.exception.message)
+
+    async def test_a_placeholder_without_a_number_is_an_invalid_response(self):
+        self.assertInvalidResponse(f'{placeholder(0)}{placeholder(1)}<hr data-sd-block="x">')
 
     async def test_a_placeholder_repeated_in_place_of_another_is_an_invalid_response(self):
         self.assertInvalidResponse(f"{placeholder(1)}{placeholder(1)}")
@@ -334,6 +360,18 @@ class CleanHtmlTestCase(IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(clean_html(html), html)
+
+    async def test_inline_code_is_kept(self):
+        self.assertEqual(clean_html("<p>Use <code>git push</code></p>"), "<p>Use <code>git push</code></p>")
+
+    async def test_a_custom_editor_tag_is_kept(self):
+        html = '<p>A <span custom-editor-tag-id="EDITOR_TAG_1">tagged</span> word</p>'
+
+        self.assertEqual(clean_html(html), html)
+
+    async def test_html_the_parser_cannot_read_is_refused(self):
+        with self.assertRaises(UnreadableHTMLError):
+            clean_html("<html><head><title>Un</title></head></html>")
 
     async def test_a_table_is_kept(self):
         self.assertEqual(clean_html(TABLE), TABLE)

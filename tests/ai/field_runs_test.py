@@ -633,6 +633,24 @@ class BadAnswerTestCase(FieldRunTestCase):
 
         self.assertIn("too long", body["_message"])
 
+    async def test_an_answer_the_html_parser_cannot_read_is_logged_as_an_invalid_response(self):
+        unreadable = "<html><head><title>Un</title></head></html>"
+        body = await self._run_failing(render_fields({"headline": "A", "body_html": unreadable}), 502)
+
+        self.assertEqual(body["error_kind"], "invalid_response")
+        self.assertEqual((await self._stored_events())[0]["error_kind"], "invalid_response")
+
+    async def test_an_item_whose_html_cannot_be_read_is_rejected_before_the_provider_is_called(self):
+        requests = await self._capture(render_fields({"headline": "A"}))
+        action = await self._create_action()
+
+        response = await self._run(
+            action["_id"], fields={"headline": "A", "body_html": "<html><head><title>T</title></head></html>"}
+        )
+
+        self.assertEqual(response.status_code, 400, await response.get_data())
+        self.assertEqual(requests, [])
+
     async def test_a_cut_off_run_is_logged_as_an_error_with_its_tokens(self):
         await self._run_failing(render_fields({"headline": "A", "body_html": "<p>B</p>"}), 502, "length")
 

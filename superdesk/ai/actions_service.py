@@ -14,6 +14,7 @@ from superdesk.utc import utcnow
 from superdesk.vocabularies_async import get_languages
 from superdesk.vocabularies_async.service import VocabulariesService
 
+from .article_html import UnreadableHTMLError
 from .errors import AIAnswerError, AIErrorKind, AIProviderError
 from .events_service import AIRunRecord, record_run
 from .field_actions import BODY_FIELD, FieldsRequest
@@ -349,7 +350,10 @@ class AIActionsService(AsyncResourceService[AIAction]):
         else:
             language = language_name = payload.language or item.get("language")
 
-        request = FieldsRequest(values, translate_captions=is_translation)
+        try:
+            request = FieldsRequest(values, translate_captions=is_translation)
+        except UnreadableHTMLError:
+            raise SuperdeskApiError.badRequestError(gettext("The item has HTML that could not be read"))
         limits = await self._get_field_limits(action, item, list(values))
         # A translation is not asked to fit, a long field is only flagged
         asked_limits = None if is_translation else {name: limit for name, limit in limits.items() if limit is not None}
