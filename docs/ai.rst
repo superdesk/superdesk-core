@@ -40,7 +40,8 @@ Language model providers and actions
 ------------------------------------
 
 The ``superdesk.ai`` module holds the language model providers Superdesk sends content to, the
-actions built on them (suggest a headline, summarise an article), and a log of every run.
+actions built on them (suggest a headline, summarise, rewrite or translate an article), and a log of
+every run.
 
 Three resources make it up:
 
@@ -218,9 +219,11 @@ than the field allows:
     {"_id": "68af1c0e2b1a4c0f9a3d1e02", "name": "Headline suggestions", "_status": "OK", ...}
 
 A form for building an action can ask what it is built from. ``GET /api/ai_actions/options`` needs
-``ai_studio`` and answers with the action types that can be created, what an editor can do with
-their answers, whether ``suggestions_count`` applies to them, and the built-in text fields. Custom
-text fields are not in it, the client has the vocabularies already:
+``ai_studio`` and answers with the action types the form offers, what an editor can do with their
+answers, whether ``suggestions_count`` applies to them, and the built-in text fields. Custom text
+fields are not in it, the client has the vocabularies already. It lists suggestions and summaries
+only: a rewrite and a translation can be created and run through the API, but the form does not
+offer them yet:
 
 .. code:: sh
 
@@ -258,8 +261,20 @@ have no model to run with or whose type cannot be run yet are left out:
         "_meta": {"total": 1}
     }
 
-``user_actions`` is what the editor can do with an answer: ``apply`` it to ``output_field`` or
-``copy`` it. It comes from the action type, not from the action, so it cannot be configured.
+``user_actions`` is what the editor can do with an answer. It comes from the action type, not from
+the action, so it cannot be configured:
+
+=============  ===========================================================
+Action type    ``user_actions``
+=============  ===========================================================
+suggestion     ``apply`` it to ``output_field``, ``copy`` it
+summary        ``apply`` it to ``output_field``, ``copy`` it
+rewrite        ``apply``, ``copy``, ``create_article``, ``create_update``
+translation    ``apply``, ``copy``, ``create_article``
+=============  ===========================================================
+
+``create_article`` and ``create_update`` name what the client can do with the answer, creating the
+article or the update is the client's job.
 
 Both this call and a run refuse an item the user cannot read with a ``403``: one in a stage hidden
 from them, or one in the personal space of another user. An item with no desk that is assigned to
@@ -309,6 +324,105 @@ it holds ``ai``, which is not enough to read the entry itself.
 
     {"_id": "68af1c0e2b1a4c0f9a3d1e03", "outcome": "accepted", "applied_index": 0,
      "outcome_at": "2026-08-27T10:00:14+0000"}
+
+Rewrite and translation
+^^^^^^^^^^^^^^^^^^^^^^^
+
+A ``rewrite`` rewrites the fields of an article and a ``translation`` translates them. Both write
+each input field back to itself (the headline to the headline, the body to the body) and have a
+single answer, so ``suggestions_count`` is forced to 1 and ``output_field`` is ignored. It is still
+required, a form sets it to the first input field.
+
+All the fields of a run go to the provider in one request, each as a tagged section, and the
+provider answers with the same sections, not JSON:
+
+.. code:: text
+
+    <field name="headline">Council meets</field>
+    <field name="body_html"><p>The council met on Tuesday.</p></field>
+
+A run fails, with an ``invalid_response`` error and a message for the editor, when the answer is
+cut off by the provider (the article is too long for the model), or when a section is missing,
+repeated, empty or not one that was sent. The ``max_tokens`` of the request is set from the size of
+the text, with room for a translation to grow, up to 16,384. A field that has no text is not sent.
+
+A field with HTML (the body for instance) is sent as HTML, answered as HTML and cleaned to the tags
+the editor can read back (paragraphs, headings, bold, italic, links, lists, tables, quotes). Images,
+videos, embeds, article embeds and custom blocks are never sent: each is swapped for a placeholder
+and put back where the placeholder is in the answer. If the provider drops, repeats or adds a
+placeholder, the run fails and nothing is returned, a block is never moved or lost silently. A field
+with no markup is sent and answered as plain text. Markup in the answer to a plain text field is
+dropped.
+
+The request has two options for these types besides ``item_id``, ``fields`` and ``source``:
+
+``language``
+    The language to write in. A translation requires it, as the ``qcode`` of an active item of the
+    ``languages`` vocabulary, and the prompt names it by the name in the vocabulary. It can be the
+    language of the item, for a copy made with "Translate item to" whose text is still in the
+    original language. Only the target is named, the provider reads the source language from the
+    text. A rewrite does not require it and writes in the language of the item when it is left out.
+
+``refresh_fields``
+    The names of the input fields to run, to run a single field again. Any field the action does not
+    read is a ``400``. All the input fields are run when it is left out. Only rewrites and
+    translations take it: a suggestion or a summary is one answer built from all its input fields.
+
+.. code:: sh
+
+    curl -X POST $API/ai_actions/68af1c0e2b1a4c0f9a3d1e05/run -H "$AUTH" -H "$JSON" -d '{
+        "item_id": "urn:newsml:localhost:2026-08-27T10:00:00:1234",
+        "language": "fr"
+    }'
+
+    {
+        "fields": {
+            "headline": {"text": "Le conseil se réunit", "over_limit": false},
+            "body_html": {"text": "<p>Le conseil s'est réuni mardi.</p><!-- EMBED START Image ... -->", "over_limit": false}
+        },
+        "associations": {
+            "editor_0": {"description_text": "Un ananas", "alt_text": "Un ananas jaune"}
+        },
+        "event_id": "68af1c0e2b1a4c0f9a3d1e06",
+        "provider": "68af1c0e2b1a4c0f9a3d1e01",
+        "model": "gpt-4o-mini-2024-07-18",
+        "usage": {"input_tokens": 530, "output_tokens": 610}
+    }
+
+Each field has its own length limit, the ``maxlength`` the content profile of the item gives it,
+and its own ``over_limit``. The ``max_characters`` of the action overrides the limit of ``body_html``
+only. The length is the length of the text, without the HTML tags or the blocks. A rewrite is asked
+to keep each field under its limit, a translation is never asked to be shorter. An answer over its
+limit is returned whole and flagged, nothing is cut.
+
+A translation also translates the captions of the images, videos and embeds of the body, which a
+rewrite leaves alone. They are read from the text sent, not from the ``associations`` saved on the item,
+as the text being edited is ahead of the saved item and the ``editor_<n>`` keys change when an image is
+added or removed. Each is sent as a section of its own, named after where it goes:
+
+* ``<field>.associations.<key>.description_text`` and ``<field>.associations.<key>.alt_text``, for an
+  image or a video, where ``<key>`` is the one in its ``EMBED START`` comment. They are the
+  ``<figcaption>`` and the ``alt`` attribute of the block, and the translations are written back to both.
+  The field is part of the name because the editor numbers the keys of each field on its own.
+* ``<field>.caption.<n>``, for the caption of a block with no key: the ``<figcaption>`` of a pasted figure
+  or the description paragraph of a code embed, which is used before a ``<figcaption>`` in its embed code. ``n`` is the number of the placeholder of the block.
+  The translated caption is written in the block.
+
+The translated texts of the images and videos of ``body_html`` are returned in ``associations``, by key,
+for the client to patch the item with, as the keys of the item are those of its body. It is not in the answer when there is nothing of the kind.
+
+The blocks are numbered across all the fields of a run, and an answer that puts a block in another field,
+or the blocks of a field in another order, fails the run. A placeholder already in the article is removed
+before the blocks are swapped. A field tag left outside the sections of an answer, which a literal
+``</field>`` in the text of a section produces, fails the run too.
+
+A field is sent as HTML when its value has something shaped like a tag (``<b>``, ``</p>``, ``<!--``) and
+as plain text otherwise. Plain text that has such a shape, a headline such as "Why the <script> tag
+matters", is read as HTML. This is a known limit.
+
+One run is one event in the log, as for a suggestion. For these types ``input_chars`` is the size of
+the text sent and ``output_chars`` the size of the whole answer of the provider, and the answers are
+not stored on the event.
 
 Using a provider from code
 ^^^^^^^^^^^^^^^^^^^^^^^^^^

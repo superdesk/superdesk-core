@@ -22,7 +22,7 @@ from .models import (
     RunActionPayload,
 )
 from .privileges import AI_PRIVILEGE, AI_STUDIO_PRIVILEGE
-from .prompts import SUPPORTED_ACTION_TYPES, USER_ACTIONS
+from .prompts import OPTIONS_ACTION_TYPES, USER_ACTIONS
 from .providers import get_client
 from .rate_limit import TooManyRunsError, check_run_rate
 
@@ -210,7 +210,7 @@ class AIActionsEndpoints(ResourceRestEndpoints):
                     }
                     # The enum rather than the set, so the order is stable
                     for action_type in AIActionType
-                    if action_type in SUPPORTED_ACTION_TYPES
+                    if action_type in OPTIONS_ACTION_TYPES
                 ],
                 "built_in_text_fields": list(BUILT_IN_TEXT_FIELDS),
             },

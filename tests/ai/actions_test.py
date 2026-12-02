@@ -1046,16 +1046,6 @@ class AIActionRunTestCase(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("item_id", (await response.get_json())["_issues"])
 
-    async def test_rewrite_and_translation_are_not_supported_yet(self):
-        for action_type in ("rewrite", "translation"):
-            with self.subTest(action_type=action_type):
-                action = await self._create_action(action_type=action_type)
-
-                response = await self._run(action["_id"])
-
-                self.assertEqual(response.status_code, 400)
-                self.assertIn("not supported yet", (await response.get_json())["_message"])
-
     async def test_a_provider_that_rejects_the_credentials_answers_502(self):
         action = await self._create_action()
         self.http_mock.post(COMPLETIONS_URL, status=401)
@@ -1350,11 +1340,6 @@ class AIAvailableActionsTestCase(TestCase):
     async def test_an_action_of_an_inactive_provider_is_left_out(self):
         inactive = await self._create_provider(name="Inactive", active=False)
         await self._create_action(name="Inactive provider", provider=inactive["_id"])
-
-        self.assertEqual(await self._available_names(), [])
-
-    async def test_an_action_type_that_cannot_be_run_yet_is_left_out(self):
-        await self._create_action(name="Translation", action_type="translation")
 
         self.assertEqual(await self._available_names(), [])
 

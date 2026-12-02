@@ -26,6 +26,9 @@ class CompletionResult:
     model: str
     input_tokens: int | None = None
     output_tokens: int | None = None
+
+    #: ``length`` means the answer was cut off at ``max_tokens``
+    finish_reason: str | None = None
     raw_usage: dict[str, Any] = field(default_factory=dict)
 
 
