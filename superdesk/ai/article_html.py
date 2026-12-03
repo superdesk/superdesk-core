@@ -87,39 +87,37 @@ _BLOCK_ATTRS = frozenset({"data-association-key", "data-custom-block-type"})
 
 _VOID_TAGS = frozenset({"img"})
 
+_MEDIA_TAGS = frozenset({"img", "video", "audio"})
+
+_CODE_EMBED_CLASS = "embed-block"
+_DESCRIPTION_CLASS = "embed-block__description"
+
 # The editor builds a block from its association only for these two types, others are plain embeds
-_MEDIA_COMMENT_RE = re.compile(r'^\s*EMBED START (?:Image|Video) \{id: "([^"]*)"\}')
+_MEDIA_COMMENT_RE = re.compile(r'^\s*EMBED START (?:Image|Video) \{id: "(?P<key>[^"]*)"\}')
 
-# The caption of a code embed is its description, never a figcaption of the embed code.
-# Groups: opening tag, text, closing tag.
-_DESCRIPTION_RE = re.compile(
-    r"(<p\b[^>]*\bclass\s*=\s*[\"'][^\"']*\bembed-block__description\b[^\"']*[\"'][^>]*>)(.*?)(</p\s*>)",
-    re.IGNORECASE | re.DOTALL,
-)
-_FIGCAPTION_RE = re.compile(r"(<figcaption\b[^>]*>)(.*?)(</figcaption\s*>)", re.IGNORECASE | re.DOTALL)
-_CODE_EMBED_RE = re.compile(r"<div\b[^>]*\bclass\s*=\s*[\"'](?:[^\"']*\s)?embed-block[\s\"']", re.IGNORECASE)
-
-# Attribute values before ``alt`` may hold a ``>``. The editor does not escape quotes in alt text, so
-# an alt value is only read when the rest of the tag is well formed, rather than read in part.
-_ALT_RE = re.compile(
-    r"""<(?:img|video|audio)\b(?:[^>"']|"[^"]*"|'[^']*')*?\salt\s*=\s*(?:"(?P<dq>[^"]*)"|'(?P<sq>[^']*)')"""
-    r"""(?=(?:\s+[^\s"'=<>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*/?>)""",
-    re.IGNORECASE,
+# A start tag as written by the editor. The HTML parser also accepts attributes with no space between
+# them, which is how an alt text holding an unescaped quote reads (alt="12" vinyl" or alt="a "b>), so a
+# tag that does not match is not trusted.
+_WELL_FORMED_TAG_RE = re.compile(
+    r"""
+    <[a-zA-Z][^\s/>]*                                  # tag name
+    (?:
+        \s+[^\s"'=<>/]+                               # attribute name, after a space
+        (?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?  # optional value
+    )*
+    \s*/?>
+    """,
+    re.VERBOSE,
 )
 
-# A placeholder as a provider may write it back, closed or not, in any quote style
-_PLACEHOLDER_RE = re.compile(
-    rf"<hr\b[^>]*?\b{PLACEHOLDER_ATTR}\s*=\s*[\"']?(\d+)[\"']?[^>]*>(?:\s*</hr\s*>)?",
-    re.IGNORECASE,
-)
-
-_ANY_PLACEHOLDER_RE = re.compile(rf"<hr\b[^>]*\b{PLACEHOLDER_ATTR}\b[^>]*>(?:\s*</hr\s*>)?", re.IGNORECASE)
+# A placeholder as clean_html writes it, the value may be anything a provider put there
+_PLACEHOLDER_RE = re.compile(rf'<hr {PLACEHOLDER_ATTR}(?:="(?P<number>[^"]*)")?>')
 
 # Left outside the sections when a literal ``</field>`` closes one early
 _STRAY_FIELD_TAG_RE = re.compile(r"<\s*/?\s*field\b", re.IGNORECASE)
 
 # Escaped in the content, so it cannot close its section
-_FIELD_TAG_RE = re.compile(r"<(\s*/?\s*field)", re.IGNORECASE)
+_FIELD_TAG_RE = re.compile(r"<(?P<tag>\s*/?\s*field)", re.IGNORECASE)
 
 _LINE_BREAKS_RE = re.compile(r"\s*\n\s*")
 
@@ -131,8 +129,12 @@ _MARKUP_RE = re.compile(r"<[a-zA-Z/!?][^<>]*>")
 _BARE_LESS_THAN_RE = re.compile(r"<(?![a-zA-Z/!?][^<>]*>)")
 
 _FIELD_SECTION_RE = re.compile(
-    r"<field\s+name\s*=\s*(?P<quote>[\"'])(?P<name>.*?)(?P=quote)\s*>(?P<content>.*?)</field\s*>",
-    re.IGNORECASE | re.DOTALL,
+    r"""
+    <field\s+name\s*=\s*(?P<quote>["'])(?P<name>.*?)(?P=quote)\s*>  # <field name="headline">
+    (?P<content>.*?)
+    </field\s*>
+    """,
+    re.IGNORECASE | re.DOTALL | re.VERBOSE,
 )
 
 
@@ -162,14 +164,32 @@ class _Span:
     has_caption: bool = False
     association_key: str | None = None
 
+    #: A placeholder already in the text, removed so the text cannot pass for a block
+    planted: bool = False
 
-class _BlockScanner(HTMLParser):
-    """Finds block offsets, so a block goes back byte for byte, which a parse and rewrite would not"""
+
+class _OffsetParser(HTMLParser):
+    """An HTML parser that knows where in the text it is, so parts of the text can be cut out as they are"""
 
     def __init__(self, text: str) -> None:
         super().__init__(convert_charrefs=False)
         self._text = text
         self._line_starts = [0] + [match.end() for match in re.finditer("\n", text)]
+
+    def _offset(self) -> int:
+        line, column = self.getpos()
+
+        return self._line_starts[line - 1] + column
+
+    def _start_tag_end(self) -> int:
+        return self._offset() + len(self.get_starttag_text() or "")
+
+
+class _BlockScanner(_OffsetParser):
+    """Finds block offsets, so a block goes back byte for byte, which a parse and rewrite would not"""
+
+    def __init__(self, text: str) -> None:
+        super().__init__(text)
         self._spans: list[_Span] = []
         self._open_tag: str | None = None
         self._open_start = 0
@@ -193,15 +213,14 @@ class _BlockScanner(HTMLParser):
 
         return outermost
 
-    def _offset(self) -> int:
-        line, column = self.getpos()
-
-        return self._line_starts[line - 1] + column
-
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if self._open_tag is not None:
             if tag == self._open_tag:
                 self._depth += 1
+            return
+
+        if tag == "hr" and PLACEHOLDER_ATTR in dict(attrs):
+            self._spans.append(_Span(self._offset(), self._start_tag_end(), planted=True))
             return
 
         if not _is_block_start(tag, dict(attrs)):
@@ -210,12 +229,12 @@ class _BlockScanner(HTMLParser):
         start = self._offset()
 
         if tag in _VOID_TAGS:
-            self._spans.append(_Span(start, start + len(self.get_starttag_text() or "")))
+            self._spans.append(_Span(start, self._start_tag_end()))
             return
 
         self._open_tag = tag
         self._open_start = start
-        self._open_has_caption = tag == "figure" or "embed-block" in (dict(attrs).get("class") or "").split()
+        self._open_has_caption = tag == "figure" or _CODE_EMBED_CLASS in _classes(attrs)
         self._depth = 1
 
     def handle_endtag(self, tag: str) -> None:
@@ -235,7 +254,7 @@ class _BlockScanner(HTMLParser):
         if stripped.startswith("EMBED START"):
             if self._embed_start is None:
                 match = _MEDIA_COMMENT_RE.match(data)
-                self._embed_start = (self._offset(), match.group(1) if match else None)
+                self._embed_start = (self._offset(), match.group("key") if match else None)
         elif stripped.startswith("EMBED END") and self._embed_start is not None:
             start, key = self._embed_start
             end = self._text.find("-->", self._offset()) + len("-->")
@@ -259,61 +278,120 @@ def _placeholder(number: int) -> str:
     return f'<hr {PLACEHOLDER_ATTR}="{number}">'
 
 
-def _caption_match(block_html: str) -> re.Match | None:
-    pattern = _DESCRIPTION_RE if _CODE_EMBED_RE.search(block_html) else _FIGCAPTION_RE
+@dataclass(frozen=True)
+class _StartTag:
+    start: int
+    end: int
+    name: str
+    attrs: list[tuple[str, str | None]]
+    well_formed: bool
+    self_closing: bool
 
-    return pattern.search(block_html)
+    def render(self, **values: str) -> str:
+        """The tag with some attribute values replaced, the others in their order"""
+
+        attrs = [(name, values.get(name, value)) for name, value in self.attrs]
+        rendered = "".join(f" {name}" if value is None else f' {name}="{escape(value)}"' for name, value in attrs)
+
+        return f"<{self.name}{rendered}{' /' if self.self_closing else ''}>"
+
+
+class _BlockParts(_OffsetParser):
+    """Finds the caption and the media element of a block
+
+    The caption of a code embed is its description paragraph, never a figcaption of the embed code.
+    Any other block's caption is its first figcaption.
+    """
+
+    def __init__(self, block_html: str) -> None:
+        super().__init__(block_html)
+        self.media: _StartTag | None = None
+        self._is_code_embed = False
+        self._caption_spans: dict[str, tuple[int, int]] = {}
+        self._open_caption: tuple[str, int] | None = None
+
+        self.feed(block_html)
+        self.close()
+
+    @property
+    def caption_span(self) -> tuple[int, int] | None:
+        """Where the text of the caption starts and ends"""
+
+        return self._caption_spans.get("p" if self._is_code_embed else "figcaption")
+
+    @property
+    def alt(self) -> str | None:
+        if self.media is None or not self.media.well_formed:
+            return None
+
+        return dict(self.media.attrs).get("alt")
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        classes = _classes(attrs)
+
+        if tag == "div" and _CODE_EMBED_CLASS in classes:
+            self._is_code_embed = True
+
+        if tag in _MEDIA_TAGS and self.media is None:
+            text = self.get_starttag_text() or ""
+            self.media = _StartTag(
+                start=self._offset(),
+                end=self._start_tag_end(),
+                name=tag,
+                attrs=attrs,
+                well_formed=_WELL_FORMED_TAG_RE.fullmatch(text) is not None,
+                self_closing=text.endswith("/>"),
+            )
+
+        is_caption = tag == "figcaption" or (tag == "p" and _DESCRIPTION_CLASS in classes)
+        if is_caption and tag not in self._caption_spans and self._open_caption is None:
+            self._open_caption = (tag, self._start_tag_end())
+
+    def handle_endtag(self, tag: str) -> None:
+        if self._open_caption is not None and tag == self._open_caption[0]:
+            self._caption_spans[tag] = (self._open_caption[1], self._offset())
+            self._open_caption = None
+
+
+def _classes(attrs: list[tuple[str, str | None]]) -> list[str]:
+    return (dict(attrs).get("class") or "").split()
 
 
 def _caption_text(block_html: str) -> str | None:
-    match = _caption_match(block_html)
-    if match is None:
-        return None
+    span = _BlockParts(block_html).caption_span
 
-    return read_plain_text(match.group(2)).strip()
-
-
-def _alt_span(block_html: str) -> tuple[int, int] | None:
-    match = _ALT_RE.search(block_html)
-    if match is None:
-        return None
-
-    return match.span("dq") if match.group("dq") is not None else match.span("sq")
-
-
-def _alt_text(block_html: str) -> str | None:
-    span = _alt_span(block_html)
-
-    return unescape(block_html[span[0] : span[1]]) if span else None
+    return read_plain_text(block_html[span[0] : span[1]]).strip() if span else None
 
 
 def protect_blocks(html: str, first_number: int = 0) -> tuple[str, list[ProtectedBlock]]:
     """Swap every block the provider must not see or change for a numbered placeholder
 
     Tables and multi-line quotes are not blocks, their text is worked on. A placeholder already in the
-    text is removed first, so the text cannot pass for a block.
+    text is removed, so the text cannot pass for a block.
 
     :param first_number: Number of the first placeholder, so the fields of one request do not repeat numbers
     """
 
-    html = _ANY_PLACEHOLDER_RE.sub("", html)
     parts: list[str] = []
     blocks: list[ProtectedBlock] = []
     cursor = 0
 
     for span in _BlockScanner(html).scan():
-        block_html = html[span.start : span.end]
         parts.append(html[cursor : span.start])
+        cursor = span.end
+        if span.planted:
+            continue
+
+        block_html = html[span.start : span.end]
         parts.append(_placeholder(first_number + len(blocks)))
         blocks.append(
             ProtectedBlock(
                 html=block_html,
                 association_key=span.association_key,
                 caption=_caption_text(block_html) if span.has_caption else None,
-                alt=_alt_text(block_html) if span.association_key else None,
+                alt=_BlockParts(block_html).alt if span.association_key else None,
             )
         )
-        cursor = span.end
 
     parts.append(html[cursor:])
 
@@ -329,6 +407,7 @@ def restore_blocks(
 ) -> str:
     """Put the blocks back where their placeholders are
 
+    :param html: Text as :func:`clean_html` returns it, which writes every placeholder the same way
     :param captions: Plain caption text, by placeholder number
     :param alts: Plain ``alt`` text, by placeholder number
     :raises AIAnswerError: If a placeholder is missing, repeated, unknown or out of order, so a block is
@@ -343,14 +422,16 @@ def restore_blocks(
     if unmatched:
         raise ValueError(f"No block at the numbers {unmatched}")
 
-    appearing = [int(number) for number in _PLACEHOLDER_RE.findall(html)]
-    found = Counter(appearing)
+    by_value = {str(number): number for number in numbers}
+    values = [match.group("number") for match in _PLACEHOLDER_RE.finditer(html)]
 
-    unknown = [number for number in found if number not in numbers]
-    if unknown or len(_ANY_PLACEHOLDER_RE.findall(html)) > len(appearing):
+    if any(value not in by_value for value in values):
         raise AIAnswerError(
             gettext("The AI provider added an item that is not part of the article. Nothing was changed."),
         )
+
+    appearing = [by_value[value] for value in values]
+    found = Counter(appearing)
 
     missing = [number for number in numbers if found[number] == 0]
     if missing:
@@ -380,25 +461,29 @@ def restore_blocks(
 
     texts = [_with_texts(block, captions.get(number), alts.get(number)) for number, block in zip(numbers, blocks)]
 
-    return _PLACEHOLDER_RE.sub(lambda match: texts[int(match.group(1)) - first_number], html)
+    return _PLACEHOLDER_RE.sub(lambda match: texts[by_value[match.group("number")] - first_number], html)
 
 
 def _with_texts(block: ProtectedBlock, caption: str | None, alt: str | None) -> str:
     html = block.html
+    parts = _BlockParts(html)
+    edits: list[tuple[int, int, str]] = []
 
     if caption is not None:
-        match = _caption_match(html)
-        if match is None:
+        if parts.caption_span is None:
             raise ValueError("The block has no caption to write the caption in")
 
-        html = html[: match.start(2)] + escape(caption, quote=False) + html[match.end(2) :]
+        edits.append((*parts.caption_span, escape(caption, quote=False)))
 
     if alt is not None:
-        span = _alt_span(html)
-        if span is None:
+        if parts.media is None or parts.alt is None:
             raise ValueError("The block has no alt attribute to write the alt text in")
 
-        html = html[: span[0]] + escape(alt, quote=True) + html[span[1] :]
+        edits.append((parts.media.start, parts.media.end, parts.media.render(alt=alt)))
+
+    # From the end, so the offsets of the edits still to make stay right
+    for start, end, text in sorted(edits, reverse=True):
+        html = html[:start] + text + html[end:]
 
     return html
 
@@ -458,7 +543,7 @@ def render_fields(fields: Mapping[str, str]) -> str:
 
 
 def _escape_field_tags(text: str) -> str:
-    return _FIELD_TAG_RE.sub(r"&lt;\1", text)
+    return _FIELD_TAG_RE.sub(r"&lt;\g<tag>", text)
 
 
 def parse_fields(answer: str, expected: Collection[str]) -> dict[str, str]:

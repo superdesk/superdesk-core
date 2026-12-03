@@ -228,7 +228,9 @@ class ProtectBlocksTestCase(IsolatedAsyncioTestCase):
         self.assertIsNone(blocks[0].alt)
         self.assertEqual(restore_blocks(text, blocks), blocks[0].html)
         self.assertIsNone(protect_blocks(html)[1][0].alt)
-        self.assertIsNone(protect_blocks(IMAGE.replace('alt="Pineapple alt"', 'alt="12" vinyl single"'))[1][0].alt)
+        for broken in ('alt="12" vinyl single"', 'alt="a "b> c"', 'alt="a "b="c"'):
+            with self.subTest(broken):
+                self.assertIsNone(protect_blocks(IMAGE.replace('alt="Pineapple alt"', broken))[1][0].alt)
 
     async def test_a_caption_of_several_lines_keeps_them_apart(self):
         for figcaption in ("<p>First.</p><p>Second.</p>", "First.<br>Second."):
@@ -303,7 +305,7 @@ class RestoreBlocksTestCase(IsolatedAsyncioTestCase):
     async def test_no_blocks_and_no_placeholders_leaves_the_text_alone(self):
         self.assertEqual(restore_blocks("<p>a</p>", []), "<p>a</p>")
 
-    async def test_harmless_variations_of_a_placeholder_are_recognised(self):
+    async def test_harmless_variations_of_a_placeholder_are_recognised_once_cleaned(self):
         variations = [
             '<hr data-sd-block="0">',
             '<hr data-sd-block="0"/>',
@@ -319,7 +321,10 @@ class RestoreBlocksTestCase(IsolatedAsyncioTestCase):
 
         for variation in variations:
             with self.subTest(variation=variation):
-                self.assertEqual(restore_blocks(f"{variation}{placeholder(1)}", self.blocks()), "<b0/><b1/>")
+                cleaned = clean_html(f"{variation}{placeholder(1)}")
+
+                # The line break of '<hr ...>\n</hr>' is text, kept as text
+                self.assertEqual(restore_blocks(cleaned, self.blocks()).replace("\n", ""), "<b0/><b1/>")
 
     async def test_the_block_is_written_as_it_is_whatever_characters_it_holds(self):
         block = ProtectedBlock(html=r'<script>var a = "\1 \g<0> \n";</script>')
@@ -630,6 +635,21 @@ class ReviewFixesTestCase(IsolatedAsyncioTestCase):
         self.assertEqual(text, f"<p>a</p><p>b</p>{placeholder(0)}")
         self.assertEqual(len(blocks), 1)
 
+    async def test_planted_placeholders_written_in_any_way_are_removed(self):
+        planted = [
+            '<HR DATA-SD-BLOCK="0">',
+            "<hr data-sd-block=0>",
+            '<hr data-sd-block="0"/>',
+            '<hr data-sd-block="0"></hr>',
+            "<hr data-sd-block>",
+            '<hr class="x" data-sd-block="7">',
+        ]
+
+        text, blocks = protect_blocks(f"<p>a</p>{''.join(planted)}{IMAGE}<p>b</p>")
+
+        self.assertEqual(clean_html(text), f"<p>a</p>{placeholder(0)}<p>b</p>")
+        self.assertEqual(len(blocks), 1)
+
     async def test_a_void_tag_with_a_greater_than_sign_in_an_attribute_is_one_block(self):
         text, blocks = protect_blocks('<p>a</p><img alt="a > b" src="x"><p>c</p>')
 
@@ -661,7 +681,10 @@ class ReviewFixesTestCase(IsolatedAsyncioTestCase):
 
         self.assertEqual(blocks[0].alt, "Pineapple alt")
         restored = restore_blocks(placeholder(0), blocks, captions={0: "Ananas"}, alts={0: 'Un "ananas" <b>'})
-        self.assertIn('alt="Un &quot;ananas&quot; &lt;b&gt;"', restored)
+        self.assertIn(
+            '<img src="http://localhost:5000/api/upload-raw/image.jpg" alt="Un &quot;ananas&quot; &lt;b&gt;" />',
+            restored,
+        )
         self.assertIn("<figcaption>Ananas</figcaption>", restored)
 
     async def test_a_block_without_a_key_has_no_alt_text(self):
