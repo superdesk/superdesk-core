@@ -100,9 +100,10 @@ _FIGCAPTION_RE = re.compile(r"(<figcaption\b[^>]*>)(.*?)(</figcaption\s*>)", re.
 _CODE_EMBED_RE = re.compile(r"<div\b[^>]*\bclass\s*=\s*[\"'](?:[^\"']*\s)?embed-block[\s\"']", re.IGNORECASE)
 
 # Attribute values before ``alt`` may hold a ``>``. The editor does not escape quotes in alt text, so
-# an alt value not followed by the end of the attribute is not matched rather than read in part.
+# an alt value is only read when the rest of the tag is well formed, rather than read in part.
 _ALT_RE = re.compile(
-    r"""<(?:img|video|audio)\b(?:[^>"']|"[^"]*"|'[^']*')*?\salt\s*=\s*(?:"(?P<dq>[^"]*)"|'(?P<sq>[^']*)')(?=[\s/>])""",
+    r"""<(?:img|video|audio)\b(?:[^>"']|"[^"]*"|'[^']*')*?\salt\s*=\s*(?:"(?P<dq>[^"]*)"|'(?P<sq>[^']*)')"""
+    r"""(?=(?:\s+[^\s"'=<>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*/?>)""",
     re.IGNORECASE,
 )
 
@@ -269,7 +270,7 @@ def _caption_text(block_html: str) -> str | None:
     if match is None:
         return None
 
-    return unescape(to_plain_text(match.group(2))).strip()
+    return read_plain_text(match.group(2)).strip()
 
 
 def _alt_span(block_html: str) -> tuple[int, int] | None:
@@ -515,3 +516,9 @@ def to_plain_text(text: str) -> str:
     markup = "<div>" + _BARE_LESS_THAN_RE.sub("&lt;", text) + "</div>"
 
     return _LINE_BREAKS_RE.sub(" ", get_text(markup, content="html", lf_on_block=True)).strip()
+
+
+def read_plain_text(text: str) -> str:
+    """Plain text of an answer, with entities unescaped as the text is escaped again where it is written"""
+
+    return to_plain_text(text) if has_markup(text) else unescape(text)

@@ -19,7 +19,6 @@ from superdesk.ai.prompts import (
     FIELDS_CONTRACTS,
     JSON_CONTRACT,
     OPTIONS_ACTION_TYPES,
-    PLAIN_TEXT_ACTION_TYPES,
     SUPPORTED_ACTION_TYPES,
     USER_ACTIONS,
     parse_suggestions,
@@ -181,8 +180,10 @@ class RenderFieldsSystemPromptTestCase(IsolatedAsyncioTestCase):
                     "Write tabloid headlines.",
                     CONTENT_LINE,
                     FACTS_LINE,
-                    "Keep each field under its length in characters: headline 60, body_html 3000. "
-                    "The length counts the text only, not the HTML tags or the placeholders.",
+                    (
+                        "Keep each field under its length in characters: headline 60, body_html 3000. "
+                        "The length counts the text only, not the HTML tags or the placeholders."
+                    ),
                     "Write the rewritten fields in fi.",
                     FIELDS_FORMAT_LINE,
                     FIELDS_PLACEHOLDER_LINE,
@@ -441,14 +442,6 @@ class ParseSuggestionsTestCase(IsolatedAsyncioTestCase):
         content = json.dumps({"suggestions": ["<br><hr>", "Council meets"]})
 
         self.assertEqual(parse_suggestions(content, 3), ["Council meets"])
-
-    async def test_markup_is_kept_for_answers_that_are_not_plain_text(self):
-        content = json.dumps({"suggestions": ["<p>The council <b>met</b>.</p>"]})
-
-        self.assertEqual(parse_suggestions(content, 1, plain_text=False), ["<p>The council <b>met</b>.</p>"])
-
-    async def test_only_suggestions_and_summaries_are_plain_text(self):
-        self.assertEqual(PLAIN_TEXT_ACTION_TYPES, {AIActionType.SUGGESTION, AIActionType.SUMMARY})
 
     async def test_blocks_and_line_breaks_in_an_answer_become_spaces(self):
         content = json.dumps(

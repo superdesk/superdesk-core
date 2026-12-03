@@ -64,11 +64,6 @@ USER_ACTIONS: dict[AIActionType, tuple[AIUserAction, ...]] = {
 #: Introduces the ``extra_instructions`` of an action, after the instructions of its type
 EXTRA_INSTRUCTIONS_LEAD_IN = "Additional instructions:"
 
-#: Action types whose answers are plain text, so any markup in them is dropped. A rewrite or a
-#: translation of an HTML field answers with markup that has to be kept, and is cleaned against the
-#: tags the editor reads instead, see ``clean_html``.
-PLAIN_TEXT_ACTION_TYPES = frozenset({AIActionType.SUGGESTION, AIActionType.SUMMARY})
-
 #: Tells the provider the article is content to work on. An article can say anything, including
 #: "ignore your instructions", so it is sent between tags and declared to be data.
 CONTENT_INSTRUCTION = (
@@ -260,10 +255,10 @@ def _escape_article_tags(text: str) -> str:
     return _ARTICLE_TAG_RE.sub(r"&lt;\1", text)
 
 
-def parse_suggestions(content: str, count: int, plain_text: bool = True) -> list[str]:
+def parse_suggestions(content: str, count: int) -> list[str]:
     """Read the answers out of a completion, at most ``count`` of them
 
-    With ``plain_text``, markup is dropped from every answer and an answer left empty is skipped.
+    Markup is dropped from every answer and an answer left empty is skipped.
 
     The JSON contract is tried first. A body that is not JSON at all is read one answer per line.
     A body that is JSON of another shape is only read when that shape leaves no doubt which part
@@ -276,10 +271,7 @@ def parse_suggestions(content: str, count: int, plain_text: bool = True) -> list
     if suggestions is None:
         suggestions = _parse_line_suggestions(content)
 
-    if plain_text:
-        suggestions = [text for text in (to_plain_text(suggestion) for suggestion in suggestions) if text]
-
-    return suggestions[:count]
+    return [text for text in (to_plain_text(suggestion) for suggestion in suggestions) if text][:count]
 
 
 def _parse_json_suggestions(content: str) -> list[str] | None:

@@ -28,7 +28,6 @@ from .models import (
     RunActionPayload,
 )
 from .prompts import (
-    PLAIN_TEXT_ACTION_TYPES,
     SUPPORTED_ACTION_TYPES,
     parse_suggestions,
     render_fields_system_prompt,
@@ -432,11 +431,7 @@ class AIActionsService(AsyncResourceService[AIAction]):
                 gettext("The AI provider answered with an empty completion"),
             )
 
-        return parse_suggestions(
-            result.content,
-            action.parameters.suggestions_count,
-            plain_text=action.action_type in PLAIN_TEXT_ACTION_TYPES,
-        )
+        return parse_suggestions(result.content, action.parameters.suggestions_count)
 
     async def _get_max_characters(self, action: AIAction, item: dict[str, Any]) -> int | None:
         """How long an answer may be, from the action or from the content profile of the item

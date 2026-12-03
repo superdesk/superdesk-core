@@ -228,6 +228,7 @@ class ProtectBlocksTestCase(IsolatedAsyncioTestCase):
         self.assertIsNone(blocks[0].alt)
         self.assertEqual(restore_blocks(text, blocks), blocks[0].html)
         self.assertIsNone(protect_blocks(html)[1][0].alt)
+        self.assertIsNone(protect_blocks(IMAGE.replace('alt="Pineapple alt"', 'alt="12" vinyl single"'))[1][0].alt)
 
     async def test_a_caption_of_several_lines_keeps_them_apart(self):
         for figcaption in ("<p>First.</p><p>Second.</p>", "First.<br>Second."):
@@ -235,6 +236,13 @@ class ProtectBlocksTestCase(IsolatedAsyncioTestCase):
                 _, blocks = protect_blocks(f"<figure><img src='x' /><figcaption>{figcaption}</figcaption></figure>")
 
                 self.assertEqual(blocks[0].caption, "First. Second.")
+
+    async def test_the_entities_of_a_caption_are_read_once_with_or_without_markup(self):
+        for figcaption in ("<p>a &amp;amp; b</p>", "a &amp;amp; b"):
+            with self.subTest(figcaption):
+                _, blocks = protect_blocks(f"<figure><img src='x' /><figcaption>{figcaption}</figcaption></figure>")
+
+                self.assertEqual(blocks[0].caption, "a &amp; b")
 
     async def test_a_code_embed_without_a_description_has_no_caption_even_with_a_figcaption_in_its_code(self):
         embed = '<div class="embed-block"><figure><blockquote>x</blockquote><figcaption>Source: <a href="u">S</a></figcaption></figure></div>'

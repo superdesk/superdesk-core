@@ -13,7 +13,7 @@ from unittest import IsolatedAsyncioTestCase
 
 from superdesk.ai.article_html import render_fields
 from superdesk.ai.errors import AIAnswerError
-from superdesk.ai.field_actions import MAX_OUTPUT_TOKENS, MIN_OUTPUT_TOKENS, FieldsRequest
+from superdesk.ai.field_actions import FieldsRequest
 
 from .article_html_test import (
     ARTICLE_EMBED,
@@ -22,7 +22,6 @@ from .article_html_test import (
     CUSTOM_BLOCK,
     EMBED_BLOCK,
     IMAGE,
-    IMAGE_WITHOUT_CAPTION,
     MULTI_LINE_QUOTE,
     TABLE,
     VIDEO,

@@ -10,7 +10,6 @@ A translation also sends each caption as a section of its own:
 """
 
 from dataclasses import dataclass, field
-from html import unescape
 from typing import Mapping, NamedTuple
 
 from quart_babel import gettext
@@ -24,7 +23,7 @@ from .article_html import (
     parse_fields,
     protect_blocks,
     restore_blocks,
-    to_plain_text,
+    read_plain_text,
 )
 from .errors import AIAnswerError
 
@@ -39,12 +38,6 @@ OUTPUT_TOKENS_PER_CHAR = 0.5
 
 #: What most models can write in one answer. A longer article fails as cut off.
 MAX_OUTPUT_TOKENS = 16384
-
-
-def _plain(text: str) -> str:
-    """Plain text of an answer, with entities unescaped as the text is escaped again where it is written"""
-
-    return to_plain_text(text) if has_markup(text) else unescape(text)
 
 
 class AnsweredField(NamedTuple):
@@ -135,7 +128,7 @@ class FieldsRequest:
 
         parsed = parse_fields(answer, self.sections)
         # Sections that are not fields are captions, always plain text
-        plain = {name: _plain(text) for name, text in parsed.items() if name not in self._fields}
+        plain = {name: read_plain_text(text) for name, text in parsed.items() if name not in self._fields}
 
         for name, text in plain.items():
             if not text:
@@ -156,9 +149,9 @@ class FieldsRequest:
                 captions = {number: plain[section] for number, section in sent.captions.items()}
                 alts = {number: plain[section] for number, section in sent.alts.items()}
                 restored = restore_blocks(cleaned, sent.blocks, captions, alts, sent.first_number)
-                fields[name] = AnsweredField(restored, len(_plain(cleaned)))
+                fields[name] = AnsweredField(restored, len(read_plain_text(cleaned)))
             else:
-                text = _plain(parsed[name])
+                text = read_plain_text(parsed[name])
                 if not text.strip():
                     raise no_answer_error()
 
