@@ -389,12 +389,8 @@ async def _close_async_db_connection(con: AsyncElasticsearch):
     await con.close()
 
 
-async def cleanup_db_connections(current_app):
+async def cleanup_db_connections(previous_app):
     # Close all connections the MongoDB and Elasticsearch and clear app extension dicts
-
-    previous_app = getattr(setup, "app", None)
-    if not previous_app:
-        return
 
     async with previous_app.app_context():
         for mongo_con in previous_app.data.mongo.driver.values():
@@ -411,40 +407,52 @@ async def cleanup_db_connections(current_app):
         for es_async_con in previous_app.data.elastic_async.elastics.values():
             await _close_async_db_connection(es_async_con)
 
-    current_app.extensions["pymongo"] = {}
-    current_app.extensions["pymongo_async"] = {}
+    previous_app.extensions["pymongo"] = {}
+    previous_app.extensions["pymongo_async"] = {}
 
 
-async def cleanup_async_db_connections(current_app):
+async def cleanup_async_db_connections(async_app):
     # Close all async connections the MongoDB and Elasticsearch and clear app extension dicts
 
-    previous_app = getattr(setup, "app", None)
+    for mongo_con in async_app.mongo._mongo_clients.values():
+        _close_db_connection(mongo_con[0])
+
+    for mongo_con in async_app.mongo._mongo_clients_async.values():
+        _close_db_connection(mongo_con[0])
+
+    for es_con in async_app.elastic._elastic_connections.values():
+        _close_db_connection(es_con)
+
+    for es_async_con in async_app.elastic._elastic_async_connections.values():
+        await _close_async_db_connection(es_async_con)
+
+
+async def stop_previous_app(context: Any | None = None, key: str = "app"):
+    """Close connections and shut down the previous test application."""
+    previous_app = getattr(context or setup, key, None)
     if not previous_app:
         return
 
-    for mongo_con in previous_app.async_app.mongo._mongo_clients.values():
-        _close_db_connection(mongo_con[0])
+    if isinstance(previous_app, SuperdeskAsyncApp):
+        await cleanup_async_db_connections(previous_app)
+        previous_app.stop()
+    elif isinstance(previous_app, SuperdeskApp):
+        await cleanup_db_connections(previous_app)
 
-    for mongo_con in previous_app.async_app.mongo._mongo_clients_async.values():
-        _close_db_connection(mongo_con[0])
-
-    for es_con in previous_app.async_app.elastic._elastic_connections.values():
-        _close_db_connection(es_con)
-
-    for es_async_con in previous_app.async_app.elastic._elastic_async_connections.values():
-        await _close_async_db_connection(es_async_con)
+    if hasattr(previous_app, "async_app") and isinstance(previous_app.async_app, SuperdeskAsyncApp):
+        await cleanup_async_db_connections(previous_app.async_app)
+        previous_app.async_app.stop()
 
 
 async def setup(context=None, config=None, app_factory=get_app, reset=False, auto_add_apps: bool = True):
     previous_app = getattr(setup, "app", None)
 
     if not previous_app or hasattr(setup, "reset") or config:  # type: ignore[attr-defined]
+        await stop_previous_app()
+
         cfg = setup_config(config, auto_add_apps)
         app = app_factory(cfg)  # type: ignore[attr-defined]
         app.mail = MockEmailFactory()
-
-        await cleanup_db_connections(app)
-        await cleanup_async_db_connections(app.async_app)
 
         setup.app = app  # type: ignore[attr-defined]
         setup.async_app = setup.app.async_app  # type: ignore[attr-defined]
@@ -645,12 +653,18 @@ class AsyncTestCase(IsolatedAsyncioTestCase):
 
     @classmethod
     async def asyncSetUpClass(cls):
+        await stop_previous_app()
         app_config = setup_config(deepcopy(cls.app_config), False)
         cls.app = SuperdeskAsyncApp(MockWSGI(config=app_config))
-        await cleanup_async_db_connections(cls.app)
-        setattr(setup, "async_app", cls.app)
+        setattr(setup, "app", cls.app)
         await cls.resetDatabase(True)
         cls.app.start()
+
+    @classmethod
+    async def asyncTearDownClass(cls):
+        if "app" in cls.__dict__:
+            delattr(cls, "app")
+        await super().asyncTearDownClass()
 
     @classmethod
     async def resetDatabase(cls, init_indexes: bool = False):
@@ -752,6 +766,13 @@ class AsyncFlaskTestCase(AsyncTestCase):
         cls.app.test_client_class = TestClient
         cls.test_client = cls.app.test_client()
         cls._config_backup = deepcopy(cls.app.config)
+
+    @classmethod
+    async def asyncTearDownClass(cls):
+        for name in ("async_app", "client", "test_client", "test_context", "mail", "_config_backup"):
+            if name in cls.__dict__:
+                delattr(cls, name)
+        await super().asyncTearDownClass()
 
     async def asyncSetUp(self):
         # Make sure to reset the config for each scenario, based on the config
