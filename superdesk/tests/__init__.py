@@ -431,17 +431,20 @@ async def cleanup_async_db_connections(async_app):
 
 
 async def stop_previous_app(context: Any | None = None, key: str = "app"):
+    """Close connections and shut down the previous test application."""
     previous_app = getattr(context or setup, key, None)
     if not previous_app:
         return
 
     if isinstance(previous_app, SuperdeskAsyncApp):
         await cleanup_async_db_connections(previous_app)
+        previous_app.stop()
     elif isinstance(previous_app, SuperdeskApp):
         await cleanup_db_connections(previous_app)
 
     if hasattr(previous_app, "async_app") and isinstance(previous_app.async_app, SuperdeskAsyncApp):
         await cleanup_async_db_connections(previous_app.async_app)
+        previous_app.async_app.stop()
 
 
 async def setup(context=None, config=None, app_factory=get_app, reset=False, auto_add_apps: bool = True):
@@ -655,8 +658,15 @@ class AsyncTestCase(IsolatedAsyncioTestCase):
         app_config = setup_config(deepcopy(cls.app_config), False)
         cls.app = SuperdeskAsyncApp(MockWSGI(config=app_config))
         setattr(setup, "app", cls.app)
+        setattr(setup, "reset", True)
         await cls.resetDatabase(True)
         cls.app.start()
+
+    @classmethod
+    async def asyncTearDownClass(cls):
+        if "app" in cls.__dict__:
+            delattr(cls, "app")
+        await super().asyncTearDownClass()
 
     @classmethod
     async def resetDatabase(cls, init_indexes: bool = False):
@@ -769,6 +779,13 @@ class AsyncFlaskTestCase(AsyncTestCase):
         cls.mail = cls.async_app.wsgi.mail
         cls.test_client = cls.app.test_client()
         cls._config_backup = deepcopy(cls.app.config)
+
+    @classmethod
+    async def asyncTearDownClass(cls):
+        for name in ("async_app", "client", "test_client", "test_context", "mail", "_config_backup"):
+            if name in cls.__dict__:
+                delattr(cls, name)
+        await super().asyncTearDownClass()
 
     async def asyncSetUp(self):
         # Make sure to reset the config for each scenario, based on the config
