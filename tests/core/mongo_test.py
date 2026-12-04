@@ -3,6 +3,7 @@ from pymongo.database import Database
 from pymongo.errors import DuplicateKeyError
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 
+from superdesk.db import clean_dbs
 from superdesk.tests import AsyncTestCase
 from .modules.users import user_model_config
 
@@ -58,6 +59,16 @@ class MongoClientTestCase(AsyncTestCase):
 
         await collection.delete_one({"_id": "user_1"})
         assert (await collection.find_one({"_id": "user_1"})) is None
+
+    async def test_clean_dbs_clears_documents_and_preserves_indexes(self):
+        collection = self.app.mongo.get_db("users_async").get_collection("users_async")
+        collection.create_index("name", name="cleanup_test_name")
+        collection.insert_one({"_id": "user_1", "name": "John"})
+
+        await clean_dbs(async_app=self.app)
+
+        assert collection.find_one({"_id": "user_1"}) is None
+        assert "cleanup_test_name" in collection.index_information()
 
     def test_init_indexes(self):
         db = self.app.mongo.get_db("users_async")
