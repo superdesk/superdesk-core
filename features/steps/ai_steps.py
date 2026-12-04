@@ -30,13 +30,15 @@ def step_given_mocked_ai_provider(context, base_url):
     """Answer the two routes of an OpenAI-compatible provider without leaving the process.
 
     The docstring can carry ``{"models": [...], "suggestions": [...], "status": 500}`` to change
-    what the provider answers with.
+    what the provider answers with. ``content`` is the text of the completion as it is, instead of
+    the suggestions as JSON, and ``finish_reason`` why the provider stopped writing.
     """
 
     options = json.loads(context.text) if context.text else {}
     status = options.get("status", 200)
     models = options.get("models", PROVIDER_MODELS)
-    suggestions = options.get("suggestions", PROVIDER_SUGGESTIONS)
+    content = options.get("content") or json.dumps({"suggestions": options.get("suggestions", PROVIDER_SUGGESTIONS)})
+    finish_reason = options.get("finish_reason", "stop")
     requests = _provider_requests(context)
 
     def list_models(url, **kwargs):
@@ -50,7 +52,7 @@ def step_given_mocked_ai_provider(context, base_url):
             status=status,
             payload={
                 "model": payload.get("model"),
-                "choices": [{"message": {"role": "assistant", "content": json.dumps({"suggestions": suggestions})}}],
+                "choices": [{"message": {"role": "assistant", "content": content}, "finish_reason": finish_reason}],
                 "usage": PROVIDER_TOKEN_USAGE,
             },
         )

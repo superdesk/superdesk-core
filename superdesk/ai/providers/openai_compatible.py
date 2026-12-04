@@ -45,12 +45,15 @@ class OpenAICompatibleClient(AIProviderClient):
         data = await self._request("POST", "chat/completions", payload)
 
         try:
-            content = data["choices"][0]["message"]["content"]
+            choice = data["choices"][0]
+            content = choice["message"]["content"]
         except (KeyError, IndexError, TypeError):
             raise AIProviderError(
                 AIErrorKind.INVALID_RESPONSE,
                 gettext("The AI provider response did not contain a completion"),
             )
+
+        finish_reason = choice.get("finish_reason")
 
         usage = data.get("usage")
         if not isinstance(usage, dict):
@@ -64,6 +67,7 @@ class OpenAICompatibleClient(AIProviderClient):
             # type maps onto, so the two spellings differ on purpose.
             input_tokens=usage.get("prompt_tokens"),
             output_tokens=usage.get("completion_tokens"),
+            finish_reason=finish_reason if isinstance(finish_reason, str) else None,
             raw_usage=usage,
         )
 

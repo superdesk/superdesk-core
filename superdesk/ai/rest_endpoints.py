@@ -14,6 +14,7 @@ from .actions_service import AIActionsService
 from .errors import AIProviderError, to_api_error
 from .models import (
     BUILT_IN_TEXT_FIELDS,
+    FIELD_TO_FIELD_ACTION_TYPES,
     SINGLE_ANSWER_ACTION_TYPES,
     AIAction,
     AIActionType,
@@ -207,6 +208,9 @@ class AIActionsEndpoints(ResourceRestEndpoints):
                         "action_type": action_type.value,
                         "user_actions": get_user_actions(action_type),
                         "uses_suggestions_count": action_type not in SINGLE_ANSWER_ACTION_TYPES,
+                        # These types write each input field back to itself, so a form has no use
+                        # for `output_field` and fills it with the first input field
+                        "writes_input_fields": action_type in FIELD_TO_FIELD_ACTION_TYPES,
                     }
                     # The enum rather than the set, so the order is stable
                     for action_type in AIActionType
