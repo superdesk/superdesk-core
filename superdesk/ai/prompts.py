@@ -42,10 +42,6 @@ FIELDS_TEMPLATES: dict[AIActionType, str] = {
 #: Action types the run flow can build a prompt for, the rest are rejected as not supported
 SUPPORTED_ACTION_TYPES = frozenset(SYSTEM_TEMPLATES) | frozenset(FIELDS_TEMPLATES)
 
-#: Action types the AI Studio form offers. A rewrite or a translation is created through the API until
-#: the form supports them.
-OPTIONS_ACTION_TYPES = frozenset({AIActionType.SUGGESTION, AIActionType.SUMMARY})
-
 #: What an editor can do with the answers of each action type. Suggestions and summaries are a
 #: value for the output field, so they can be applied to it or copied. A rewrite or a translation
 #: can also become a new article, a rewrite an update of the story too.

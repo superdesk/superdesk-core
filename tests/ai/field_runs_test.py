@@ -719,14 +719,15 @@ class UserActionsTestCase(FieldRunTestCase):
             {"rewrite": 1, "translation": 1},
         )
 
-    async def test_the_options_of_the_form_still_leave_out_the_two_types(self):
-        await self._create_action(REWRITE)
-
+    async def test_the_options_of_the_form_say_both_types_write_their_input_fields(self):
         response = await self.test_client.get("/api/ai_actions/options")
 
         self.assertEqual(
-            [action_type["action_type"] for action_type in (await response.get_json())["action_types"]],
-            ["suggestion", "summary"],
+            {
+                option["action_type"]: option["writes_input_fields"]
+                for option in (await response.get_json())["action_types"]
+            },
+            {"suggestion": False, "summary": False, "rewrite": True, "translation": True},
         )
 
 

@@ -580,8 +580,30 @@ class AIActionOptionsTestCase(TestCase):
             await response.get_json(),
             {
                 "action_types": [
-                    {"action_type": "suggestion", "user_actions": ["apply", "copy"], "uses_suggestions_count": True},
-                    {"action_type": "summary", "user_actions": ["apply", "copy"], "uses_suggestions_count": False},
+                    {
+                        "action_type": "suggestion",
+                        "user_actions": ["apply", "copy"],
+                        "uses_suggestions_count": True,
+                        "writes_input_fields": False,
+                    },
+                    {
+                        "action_type": "summary",
+                        "user_actions": ["apply", "copy"],
+                        "uses_suggestions_count": False,
+                        "writes_input_fields": False,
+                    },
+                    {
+                        "action_type": "rewrite",
+                        "user_actions": ["apply", "copy", "create_article", "create_update"],
+                        "uses_suggestions_count": False,
+                        "writes_input_fields": True,
+                    },
+                    {
+                        "action_type": "translation",
+                        "user_actions": ["apply", "copy", "create_article"],
+                        "uses_suggestions_count": False,
+                        "writes_input_fields": True,
+                    },
                 ],
                 "built_in_text_fields": list(BUILT_IN_TEXT_FIELDS),
             },

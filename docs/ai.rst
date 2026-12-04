@@ -220,10 +220,10 @@ than the field allows:
 
 A form for building an action can ask what it is built from. ``GET /api/ai_actions/options`` needs
 ``ai_studio`` and answers with the action types the form offers, what an editor can do with their
-answers, whether ``suggestions_count`` applies to them, and the built-in text fields. Custom text
-fields are not in it, the client has the vocabularies already. It lists suggestions and summaries
-only: a rewrite and a translation can be created and run through the API, but the form does not
-offer them yet:
+answers, whether ``suggestions_count`` applies to them, whether they write each input field back to
+itself (``writes_input_fields``, a rewrite and a translation, which ignore ``output_field``; a form
+fills it with the first input field), and the built-in text fields. Custom text fields are not in
+it, the client has the vocabularies already:
 
 .. code:: sh
 
@@ -231,8 +231,10 @@ offer them yet:
 
     {
         "action_types": [
-            {"action_type": "suggestion", "user_actions": ["apply", "copy"], "uses_suggestions_count": true},
-            {"action_type": "summary", "user_actions": ["apply", "copy"], "uses_suggestions_count": false}
+            {"action_type": "suggestion", "user_actions": ["apply", "copy"], "uses_suggestions_count": true, "writes_input_fields": false},
+            {"action_type": "summary", "user_actions": ["apply", "copy"], "uses_suggestions_count": false, "writes_input_fields": false},
+            {"action_type": "rewrite", "user_actions": ["apply", "copy", "create_article", "create_update"], "uses_suggestions_count": false, "writes_input_fields": true},
+            {"action_type": "translation", "user_actions": ["apply", "copy", "create_article"], "uses_suggestions_count": false, "writes_input_fields": true}
         ],
         "built_in_text_fields": ["headline", "slugline", "abstract", "body_html", "description_text", "ednote"]
     }

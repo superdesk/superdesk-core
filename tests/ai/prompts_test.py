@@ -18,7 +18,6 @@ from superdesk.ai.prompts import (
     FIELDS_CONTENT_REMINDER,
     FIELDS_CONTRACTS,
     JSON_CONTRACT,
-    OPTIONS_ACTION_TYPES,
     SUPPORTED_ACTION_TYPES,
     USER_ACTIONS,
     parse_suggestions,
@@ -289,9 +288,6 @@ class UserActionsTestCase(IsolatedAsyncioTestCase):
 
     async def test_every_action_type_can_be_run(self):
         self.assertEqual(SUPPORTED_ACTION_TYPES, set(AIActionType))
-
-    async def test_the_form_offers_suggestions_and_summaries_only(self):
-        self.assertEqual(OPTIONS_ACTION_TYPES, {AIActionType.SUGGESTION, AIActionType.SUMMARY})
 
 
 class RenderUserMessageTestCase(IsolatedAsyncioTestCase):

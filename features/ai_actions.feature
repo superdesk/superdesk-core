@@ -191,8 +191,10 @@ Feature: AI actions
         """
         {
             "action_types": [
-                {"action_type": "suggestion", "user_actions": ["apply", "copy"], "uses_suggestions_count": true},
-                {"action_type": "summary", "user_actions": ["apply", "copy"], "uses_suggestions_count": false}
+                {"action_type": "suggestion", "user_actions": ["apply", "copy"], "uses_suggestions_count": true, "writes_input_fields": false},
+                {"action_type": "summary", "user_actions": ["apply", "copy"], "uses_suggestions_count": false, "writes_input_fields": false},
+                {"action_type": "rewrite", "user_actions": ["apply", "copy", "create_article", "create_update"], "uses_suggestions_count": false, "writes_input_fields": true},
+                {"action_type": "translation", "user_actions": ["apply", "copy", "create_article"], "uses_suggestions_count": false, "writes_input_fields": true}
             ],
             "built_in_text_fields": ["headline", "slugline", "abstract", "body_html", "description_text", "ednote"]
         }
@@ -1184,7 +1186,7 @@ Feature: AI actions
         """
 
     @auth
-    Scenario: A rewrite and a translation are created and listed for an editor, though the form does not offer them yet
+    Scenario: A rewrite and a translation are created, offered by the form and listed for an editor
         Given an archive item "article-1" with data
         """
         {"profile": "story", "language": "en", "headline": "Council meets"}
@@ -1224,7 +1226,7 @@ Feature: AI actions
         When we get "/ai_actions/options"
         Then we get existing resource
         """
-        {"action_types": [{"action_type": "suggestion"}, {"action_type": "summary"}]}
+        {"action_types": [{"action_type": "suggestion"}, {"action_type": "summary"}, {"action_type": "rewrite"}, {"action_type": "translation"}]}
         """
         When we login as user "ai_editor" with password "editor123" and user type "user"
         """
