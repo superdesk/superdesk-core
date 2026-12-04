@@ -1,28 +1,28 @@
 # Translations template for Superdesk-Core.
-# Copyright (C) 2025 ORGANIZATION
+# Copyright (C) 2026 ORGANIZATION
 # This file is distributed under the same license as the Superdesk-Core
 # project.
-# FIRST AUTHOR <EMAIL@ADDRESS>, 2025.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
 # 
 # Translators:
 # Carl Gustafsson <carl@cubefive.com>, 2020
 # Lars Kajes <mintlars@hotmail.com>, 2021
-# Anton Borgström <anton.borgstrom@etc.se>, 2023
 # Eva Borgström <eva.stjerne@gmail.com>, 2025
+# Anton Borgström <anton.borgstrom@etc.se>, 2026
 # 
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: Superdesk-Core 3.2.0.dev0\n"
+"Project-Id-Version: Superdesk-Core 3.6.0.dev0\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2025-10-21 12:25+0200\n"
+"POT-Creation-Date: 2026-11-04 09:52+0100\n"
 "PO-Revision-Date: 2019-04-04 09:17+0000\n"
-"Last-Translator: Eva Borgström <eva.stjerne@gmail.com>, 2025\n"
+"Last-Translator: Anton Borgström <anton.borgstrom@etc.se>, 2026\n"
 "Language-Team: Swedish (Sweden) (https://app.transifex.com/sourcefabric/teams/6584/sv_SE/)\n"
 "MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.17.0\n"
+"Generated-By: Babel 2.18.0\n"
 "Language: sv_SE\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
@@ -38,16 +38,74 @@ msgstr "meddelanden"
 msgid "Allow Desktop Notifications"
 msgstr "Tillåt Desktop-meddelanden"
 
-#: superdesk/internal_destinations.py:116
+#: superdesk/activity.py:114 superdesk/activity.py:137
+msgid "Can not determine user"
+msgstr ""
+
+#: superdesk/activity.py:142
+msgid "User is not in the notification list"
+msgstr ""
+
+#: superdesk/activity.py:146
+msgid "Can not set notification as read"
+msgstr ""
+
+#: superdesk/activity.py:152
+msgid "Can not set other users notification as read"
+msgstr ""
+
+#: superdesk/activity.py:156
+msgid "Can not update"
+msgstr ""
+
+#: superdesk/download.py:41 superdesk/upload.py:81
+msgid "File not found on media storage."
+msgstr ""
+
+#: superdesk/eve_backend.py:901 superdesk/eve_backend.py:917
+msgid "Can not remove from endpoint with a defined search"
+msgstr ""
+
+#: superdesk/internal_destinations.py:121
 msgid "Internal Destinations"
 msgstr "Interna destinationer"
 
-#: superdesk/internal_destinations.py:117
+#: superdesk/internal_destinations.py:122
 msgid "User can manage internal destinations."
 msgstr "Användare kan hantera interna destinationer."
 
 #: superdesk/resource_locking.py:35
 msgid "Resource is locked."
+msgstr "Resursen är låst."
+
+#: superdesk/services.py:207
+msgid "Running `get_all_batch_elastic` without a sort is not supported"
+msgstr ""
+
+#: superdesk/eve_async/service.py:242 superdesk/services.py:337
+#, python-brace-format
+msgid "Uploaded file is invalid, Error occured:{}."
+msgstr ""
+
+#: superdesk/upload.py:92
+msgid "Provide required param: 'resource'."
+msgstr ""
+
+#: superdesk/upload.py:96
+msgid "You don't have permissions to upload JSON file."
+msgstr ""
+
+#: superdesk/upload.py:100
+msgid "Provide JSON file with key 'json_file'."
+msgstr ""
+
+#: superdesk/upload.py:115
+#, python-brace-format
+msgid "Invalid JSON file: {}."
+msgstr ""
+
+#: superdesk/media/renditions.py:125 superdesk/upload.py:234
+msgid "Generating renditions failed"
 msgstr ""
 
 #: superdesk/types/content_types.py:34 superdesk/validator.py:349
@@ -59,37 +117,37 @@ msgstr "Endast 1 instans tillåten."
 msgid "Unknown scope %(name)s"
 msgstr "Okänt område %(name)s"
 
-#: apps/archive/archive.py:181 apps/archive/archive.py:917
+#: apps/archive/archive.py:181 apps/archive/archive.py:918
 #: superdesk/archive_async/service.py:225
 #: superdesk/archive_async/service.py:1005
 msgid "Package doesn't support Public Service Announcements"
 msgstr "Paket stöder inte Public Service-meddelanden"
 
-#: apps/archive/archive.py:411 apps/archive/archive.py:911
-#: apps/duplication/archive_duplication.py:144
+#: apps/archive/archive.py:412 apps/archive/archive.py:912
+#: apps/duplication/archive_duplication.py:153
 #: apps/item_autosave/components/item_autosave.py:36
 #: superdesk/archive_async/service.py:473
 #: superdesk/archive_async/service.py:999
 msgid "The item was locked by another user"
 msgstr "Låst av annan användare"
 
-#: apps/archive/archive.py:465 apps/archived/archived.py:219
+#: apps/archive/archive.py:466 apps/archived/archived.py:220
 #: superdesk/archive_async/service.py:555
 #: superdesk/archived_async/service.py:159
 msgid "User does not have permissions to read the item."
 msgstr "Användare har inte läsbehörighet."
 
-#: apps/archive/archive.py:483 superdesk/archive_async/service.py:578
+#: apps/archive/archive.py:484 superdesk/archive_async/service.py:578
 #, python-brace-format
 msgid "Invalid version {old_version}"
 msgstr "Ogiltig version {old_version}"
 
-#: apps/archive/archive.py:487 superdesk/archive_async/service.py:582
+#: apps/archive/archive.py:488 superdesk/archive_async/service.py:582
 #, python-brace-format
 msgid "Invalid item id {item_id}"
 msgstr "Ogiltigt id {item_id}"
 
-#: apps/archive/archive.py:491 superdesk/archive_async/service.py:586
+#: apps/archive/archive.py:492 superdesk/archive_async/service.py:586
 #, python-brace-format
 msgid "Invalid last version {last_version}"
 msgstr "Ogiltig senaste version {last_version}"
@@ -98,104 +156,124 @@ msgstr "Ogiltig senaste version {last_version}"
 msgid "An item can't have both Publish Schedule and Embargo"
 msgstr "Kan inte ha både Publicera schema och Embargo"
 
-#: apps/archive/archive.py:840 superdesk/archive_async/service.py:946
+#: apps/archive/archive.py:841 superdesk/archive_async/service.py:946
 msgid "Embargo cannot be earlier than now"
 msgstr "Embargo kan inte vara tidigare än nu"
 
-#: apps/archive/archive.py:843 superdesk/archive_async/service.py:949
+#: apps/archive/archive.py:844 superdesk/archive_async/service.py:949
 msgid "Rewrites doesn't support Embargo"
 msgstr "Rewrites stöder inte Embargo"
 
-#: apps/archive/archive.py:846 superdesk/archive_async/service.py:952
+#: apps/archive/archive.py:847 superdesk/archive_async/service.py:952
 msgid "Invalid Embargo"
 msgstr "Ogiltig embargo"
 
-#: apps/archive/archive.py:850 superdesk/archive_async/service.py:956
+#: apps/archive/archive.py:851 superdesk/archive_async/service.py:956
 msgid "A Package doesn't support Embargo"
 msgstr "Ett paket stöder inte Embargo"
 
-#: apps/archive/archive.py:914 superdesk/archive_async/service.py:1002
+#: apps/archive/archive.py:915 superdesk/archive_async/service.py:1002
 msgid "Item isn't in a valid state to be updated."
 msgstr "Har inte uppnått giltig status för uppdatering."
 
-#: apps/archive/archive.py:925 superdesk/archive_async/service.py:1013
+#: apps/archive/archive.py:926 superdesk/archive_async/service.py:1013
 msgid "Unauthorized to modify Unique Name"
 msgstr "Ej behörig att ändra unikt namn"
 
-#: apps/archive/archive.py:933 superdesk/archive_async/service.py:1021
+#: apps/archive/archive.py:934 superdesk/archive_async/service.py:1021
 msgid "Cannot change the genre for broadcast content."
 msgstr "Går inte att ändra genre för broadcasts."
 
-#: apps/archive/archive.py:947 superdesk/archive_async/service.py:1035
+#: apps/archive/archive.py:948 superdesk/archive_async/service.py:1035
 msgid ""
 "This item is in a package and it needs to be removed before the item can be "
 "scheduled!"
 msgstr ""
 "Detta ingår i ett paket och måste flyttas innan det kan schemaläggas! "
 
-#: apps/archive/archive.py:974 superdesk/archive_async/service.py:1062
+#: apps/archive/archive.py:975 superdesk/archive_async/service.py:1062
 msgid "Duplicate category codes are not allowed"
 msgstr "Ej tillåtet att kopiera kategorikoder"
 
-#: apps/archive/archive.py:979 superdesk/archive_async/service.py:1067
+#: apps/archive/archive.py:980 superdesk/archive_async/service.py:1067
 msgid "Duplicate subjects are not allowed"
 msgstr "Ej tillåtet att kopiera ämnen"
 
-#: apps/archived/archived.py:141 superdesk/archived_async/service.py:90
+#: apps/archived/archived.py:142 superdesk/archived_async/service.py:90
 msgid "Only Text articles are allowed to be Killed in Archived repo"
 msgstr "Endast textartiklar kan spärras i Arkiverad repo "
 
-#: apps/archived/archived.py:144 superdesk/archived_async/service.py:93
+#: apps/archived/archived.py:145 superdesk/archived_async/service.py:93
 msgid "Killing of Broadcast Items isn't allowed in Archived repo"
 msgstr "Ej tillåtet att spärra sändningar i Arkiverad repo"
 
-#: apps/archived/archived.py:148 superdesk/archived_async/service.py:98
+#: apps/archived/archived.py:149 superdesk/archived_async/service.py:98
 msgid ""
 "Can't kill as this article acts as a Master Story for existing broadcast(s)"
 msgstr ""
 "Går inte att spärra då artikeln är Master Story för existerande sändning(ar)"
 " "
 
-#: apps/archived/archived.py:152 superdesk/archived_async/service.py:103
+#: apps/archived/archived.py:153 superdesk/archived_async/service.py:103
 msgid "Can't Kill as article is still available in production"
 msgstr "Kan inte spärras då artikeln ännu är tillgänglig i produktion"
 
-#: apps/archived/archived.py:155 superdesk/archived_async/service.py:106
+#: apps/archived/archived.py:156 superdesk/archived_async/service.py:106
 msgid "Can't kill as article is part of a Package"
 msgstr "Kan inte spärras då artikeln ingår i ett paket"
 
-#: apps/archived/archived.py:160 superdesk/archived_async/service.py:111
+#: apps/archived/archived.py:161 superdesk/archived_async/service.py:111
 msgid "Can't Kill as the Digital Story is still available in production"
 msgstr "Kan inte spärras då Digital-storyn ännu är tillgänglig i produktion"
 
-#: apps/archived/archived.py:172 superdesk/archived_async/service.py:115
+#: apps/archived/archived.py:173 superdesk/archived_async/service.py:115
 msgid "Digital Story of the article not found in Archived repo"
 msgstr "Digital Story av artikeln hittades inte i arkiverat repo"
 
-#: apps/archived/archived.py:175 superdesk/archived_async/service.py:118
+#: apps/archived/archived.py:176 superdesk/archived_async/service.py:118
 msgid "Can't kill as Digital Story is part of a Package"
 msgstr "Kan inte spärras då Digital-Story ingår i ett paket"
 
-#: apps/archived/archived.py:180 superdesk/archived_async/service.py:124
+#: apps/archived/archived.py:181 superdesk/archived_async/service.py:124
 msgid "Can't Kill as Take(s) are still available in production"
 msgstr "Kan inte spärras då provtext(er) ännu är tillgänglig i produktion"
 
-#: apps/archived/archived.py:190 superdesk/archived_async/service.py:128
+#: apps/archived/archived.py:191 superdesk/archived_async/service.py:128
 msgid "One of Take(s) not found in Archived repo"
 msgstr "Provtext(er) ej hittad i Arkiverad repo"
 
-#: apps/archived/archived.py:193 superdesk/archived_async/service.py:131
+#: apps/archived/archived.py:194 superdesk/archived_async/service.py:131
 msgid "Can't kill as one of Take(s) is part of a Package"
 msgstr "Kan inte spärras då provtext(er) ingår i paket"
 
-#: apps/content_types/content_types.py:162
-#: superdesk/content_types_async/service.py:87
+#: superdesk/auth/decorator.py:59
+msgid "Token required"
+msgstr ""
+
+#: superdesk/auth/decorator.py:62
+msgid "Invalid or expired token"
+msgstr ""
+
+#: superdesk/auth/decorator.py:65
+msgid "Token not valid for this URL"
+msgstr ""
+
+#: superdesk/auth_server/module.py:68
+msgid "Auth Server Clients"
+msgstr "Auth Server Clients"
+
+#: superdesk/auth_server/module.py:69
+msgid "User can manage auth server clients"
+msgstr "Användaren kan hantera autentiseringsklienter"
+
+#: apps/content_types/content_types.py:140
+#: superdesk/content_types_async/service.py:66
 #, python-brace-format
 msgid "Vocabulary {vocabulary} is used in {count} content type(s)"
 msgstr "Innehållsfält {vocabulary} används i {count} innehållstyp(er)"
 
-#: apps/content_types/content_types.py:185
-#: superdesk/content_types_async/service.py:105
+#: apps/content_types/content_types.py:163
+#: superdesk/content_types_async/service.py:84
 #, python-brace-format
 msgid ""
 "Cannot disable content profile as following templates are referencing: "
@@ -204,8 +282,8 @@ msgstr ""
 "Går inte att inaktivera innehållsprofil då följande mallar är länkade:: "
 "{templates}"
 
-#: apps/content_types/content_types.py:197
-#: superdesk/content_types_async/service.py:115
+#: apps/content_types/content_types.py:175
+#: superdesk/content_types_async/service.py:94
 #, python-brace-format
 msgid ""
 "Cannot disable content profile as following desks are referencing: {desks}"
@@ -216,25 +294,57 @@ msgstr ""
 msgid "Insufficient privileges for the requested operation."
 msgstr "Otillräcklig behörighet för önskad operation."
 
-#: superdesk/core/resources/resource_rest_endpoints.py:399
+#: superdesk/core/elastic/base_client.py:237
+msgid "Invalid where argument"
+msgstr ""
+
+#: superdesk/core/resources/resource_rest_endpoints.py:272
+msgid "Parent resource ID not provided in URL"
+msgstr ""
+
+#: superdesk/core/resources/resource_rest_endpoints.py:400
 msgid "Invalid ID format"
+msgstr "Ogiltigt ID-format"
+
+#: superdesk/core/resources/resource_rest_endpoints.py:416
+#: superdesk/core/resources/resource_rest_endpoints.py:539
+msgid "Empty payload"
 msgstr ""
 
-#: superdesk/core/resources/utils.py:56
+#: apps/archive/archive.py:1311 superdesk/core/resources/service.py:507
+#: superdesk/core/resources/service.py:1016
+msgid "Client and server etags don't match"
+msgstr "Klient och server-etags matchar inte"
+
+#: superdesk/core/resources/service.py:947
+msgid "Failed to parse the where filter"
+msgstr ""
+
+#: superdesk/core/resources/service.py:1072
+#: superdesk/core/resources/service.py:1107
+msgid "Resource does not support versioning"
+msgstr ""
+
+#: superdesk/core/resources/service.py:1231
+msgid "Failed to bulk update items in MongoDB"
+msgstr ""
+
+#: superdesk/core/resources/utils.py:89
 msgid "Cannot combine projections of different types"
-msgstr ""
+msgstr "Det går inte att kombinera projektioner av olika typer."
 
-#: superdesk/core/resources/utils.py:76
+#: superdesk/core/resources/utils.py:109
 msgid "invalid projection type"
-msgstr ""
+msgstr "ogiltig projektionstyp"
 
-#: superdesk/core/resources/utils.py:119
+#: superdesk/core/resources/utils.py:152
 msgid "Invalid projection: cannot include and exclude the same field"
 msgstr ""
+"Ogiltig projektion: det går inte att inkludera och exkludera samma fält"
 
 #: superdesk/core/resources/validators.py:53
 msgid "Invalid email address"
-msgstr ""
+msgstr "Ogiltig e-postadress"
 
 #: superdesk/core/resources/validators.py:78
 msgid "Not enough"
@@ -247,7 +357,7 @@ msgstr "För kort"
 
 #: superdesk/core/resources/validators.py:103
 msgid "Too many"
-msgstr ""
+msgstr "För många"
 
 #: apps/validate/validate.py:96 superdesk/core/resources/validators.py:121
 #: superdesk/core/resources/validators.py:300
@@ -258,7 +368,7 @@ msgstr "tomma värden ej tillåtna"
 #: superdesk/core/resources/validators.py:191
 #, python-brace-format
 msgid "Resource '{resource_name}' with ID '{item_id}' does not exist"
-msgstr ""
+msgstr "Resursen '{resource_name}' med ID '{item_id}' existerar inte"
 
 #: superdesk/core/resources/validators.py:228
 #: superdesk/core/resources/validators.py:264
@@ -268,6 +378,10 @@ msgstr "Värdet måste vara unikt"
 #: superdesk/core/resources/validators.py:298
 msgid "Field is required"
 msgstr "Fält måste anges"
+
+#: superdesk/core/resources/validators.py:304
+msgid "Value is too short"
+msgstr "Värdet är för kort"
 
 #: superdesk/io/__init__.py:57
 msgid "Ingest Feed Parsers"
@@ -293,6 +407,18 @@ msgstr "Nyhetsbyråer"
 msgid "User can maintain Ingest Channels."
 msgstr "Användare kan hantera importkanaler för nyhetsbyråer."
 
+#: superdesk/io/ingest_provider_model.py:277
+msgid "Deleting an Ingest Source after receiving items is prohibited."
+msgstr ""
+
+#: superdesk/io/feeding_services/__init__.py:172
+msgid "Ingest Provider is closed"
+msgstr ""
+
+#: superdesk/io/webhooks/__init__.py:26
+msgid "You are not authorized to access this resource"
+msgstr ""
+
 #: superdesk/macros/abstract_populator.py:35
 msgid "Populate Abstract"
 msgstr "Generera ingress"
@@ -317,7 +443,7 @@ msgstr "Hämta Html Macro"
 msgid "Internal Destination Auto Publish"
 msgstr "Autopublicering internt"
 
-#: superdesk/macros/set_default_template_metadata.py:90
+#: superdesk/macros/set_default_template_metadata.py:95
 msgid "Set Default Template Metadata"
 msgstr "Skriv in standardmall Metadata"
 
@@ -414,6 +540,73 @@ msgstr "Omvandla pounds till kilo"
 msgid "weight"
 msgstr "vikt"
 
+#: superdesk/media/crop.py:50
+msgid "Only images can be cropped!"
+msgstr ""
+
+#: superdesk/media/crop.py:54
+msgid "Missing renditions!"
+msgstr ""
+
+#: superdesk/media/crop.py:58
+msgid "Missing original rendition!"
+msgstr ""
+
+#: superdesk/media/crop.py:65
+#, python-brace-format
+msgid "Unknown crop name! (name={name})"
+msgstr ""
+
+#: superdesk/media/crop.py:80
+#, python-brace-format
+msgid "Invalid value for {field} in renditions"
+msgstr ""
+
+#: superdesk/media/crop.py:131
+msgid "Crop data are missing. width, height or ratio need to be defined"
+msgstr ""
+
+#: superdesk/media/crop.py:138
+#, python-brace-format
+msgid "Wrong crop size. Minimum crop size is {}x{}."
+msgstr ""
+
+#: superdesk/media/crop.py:143
+msgid "Wrong aspect ratio!"
+msgstr ""
+
+#: superdesk/media/crop.py:151
+#, python-brace-format
+msgid "Ratio {ratio} is not respected. We got {actual}"
+msgstr ""
+
+#: superdesk/media/crop.py:172
+msgid "Crops sizes couldn't be loaded!"
+msgstr ""
+
+#: superdesk/media/crop.py:187
+msgid "Original file couldn't be found"
+msgstr ""
+
+#: superdesk/media/crop.py:192
+msgid "Saving crop failed."
+msgstr ""
+
+#: superdesk/media/crop.py:207 superdesk/media/crop.py:241
+#, python-brace-format
+msgid "Generating crop failed: {}"
+msgstr ""
+
+#: superdesk/media/media_operations.py:113
+#: superdesk/media/media_operations.py:146
+#, python-brace-format
+msgid "Failed to retrieve file from URL: {url}"
+msgstr ""
+
+#: superdesk/media/media_operations.py:177
+msgid "Failed to process file"
+msgstr ""
+
 #: superdesk/profiling/__init__.py:35
 msgid "Profiling Service"
 msgstr "Profileringsservice"
@@ -421,6 +614,11 @@ msgstr "Profileringsservice"
 #: superdesk/profiling/__init__.py:36
 msgid "User can read profiling data."
 msgstr "Användare kan läsa profildata."
+
+#: superdesk/profiling/service.py:78
+#, python-brace-format
+msgid "Invalid sort field {field}"
+msgstr ""
 
 #: superdesk/publish_async/__init__.py:49 superdesk/publish_async/module.py:60
 msgid "Content Filters"
@@ -454,45 +652,45 @@ msgstr "Prenumeranter"
 msgid "User can manage subscribers"
 msgstr "Användare kan hantera prenumeranter"
 
-#: superdesk/publish_async/views.py:76
+#: superdesk/publish_async/views.py:80
 msgid "Content filter not found"
 msgstr "Innehållsfilter hittas ej"
 
-#: superdesk/publish_async/views.py:85
+#: superdesk/publish_async/views.py:89 superdesk/publish_async/views.py:129
 msgid "Article not found"
-msgstr ""
+msgstr "Artikeln kunde inte hittas"
 
-#: apps/publish/content/common.py:499 apps/publish/content/common.py:567
-#: superdesk/publish_async/exchanges/content_exchange.py:328
+#: apps/publish/content/common.py:541 apps/publish/content/common.py:625
+#: superdesk/publish_async/exchanges/content_exchange.py:590
 msgid "Corrected package cannot be empty!"
 msgstr "Rättat paket kan inte vara tomt!"
 
-#: superdesk/publish_async/filters/base_exchange_filter.py:384
+#: superdesk/publish_async/filters/base_exchange_filter.py:383
 #, python-brace-format
 msgid "Filter statement {index} does not have a filter condition"
 msgstr "Filtret {index} innehåller inga filtervillkor"
 
-#: superdesk/publish_async/formatters/base_exchange_formatter.py:384
+#: superdesk/publish_async/formatters/base_exchange_formatter.py:533
 #, python-brace-format
 msgid "Can not find package {package} published item {item}"
 msgstr "Paketet {package} med publicerat {item} hittades inte"
 
-#: superdesk/publish_async/resources/content_filters/service.py:44
+#: superdesk/publish_async/resources/content_filters/service.py:45
 #, python-brace-format
 msgid "Content filter has been referenced by subscriber(s) {references}"
 msgstr "Innehållsfilter har refererats till av prenumerant(er) {references}"
 
-#: superdesk/publish_async/resources/content_filters/service.py:54
+#: superdesk/publish_async/resources/content_filters/service.py:55
 #, python-brace-format
 msgid "Content filter has been referenced by routing scheme(s) {references}"
 msgstr "Innehållsfilter har refererats till av routing-schema(n) {references}"
 
-#: superdesk/publish_async/resources/content_filters/service.py:64
+#: superdesk/publish_async/resources/content_filters/service.py:65
 #, python-brace-format
 msgid "Content filter has been referenced in {references})"
 msgstr "Innehållsfilter har refererats till i {references})"
 
-#: superdesk/publish_async/resources/content_filters/service.py:82
+#: superdesk/publish_async/resources/content_filters/service.py:83
 #, python-brace-format
 msgid "Circular dependency error in content filters:{filter}"
 msgstr "Rekursivt beroende genererade fel i innehållsfiltren:{filtret}"
@@ -626,6 +824,14 @@ msgstr "Rollhantering"
 msgid "User can manage roles."
 msgstr "Användare kan hantera roller."
 
+#: superdesk/roles/roles.py:75
+msgid "Cannot delete the default role"
+msgstr ""
+
+#: superdesk/roles/roles.py:79
+msgid "Cannot delete the role, it still has users in it!"
+msgstr ""
+
 #: superdesk/sams/__init__.py:50
 msgid "Sams"
 msgstr "Sams"
@@ -654,13 +860,18 @@ msgstr "Tillåter hantering av SAMS-tillgångar"
 msgid "SAMS Image Asset not found"
 msgstr "SAMS Image Asset hittades inte"
 
+#: superdesk/sams/assets.py:139 superdesk/sams/assets.py:166
+#: superdesk/sams/sets.py:84 superdesk/sams/sets.py:126
+msgid "If-Match field missing in header"
+msgstr ""
+
 #: superdesk/sams/assets.py:142
 msgid "Asset is attached to a news item, cannot delete"
 msgstr "Innehålet är relaterat till en artikel, kan inte radera"
 
 #: superdesk/search_providers_async/__init__.py:31
 msgid "fetch_endpoint must be a string"
-msgstr ""
+msgstr "fetch_endpoint måste vara en sträng"
 
 #: apps/search_providers/registry.py:37
 #: superdesk/search_providers_async/__init__.py:37
@@ -677,6 +888,39 @@ msgstr "Sökbyrå för hämtad slutpunkt: {slutpunkt} finns med namnet: {namn}"
 
 #: superdesk/storage/desk_media_storage.py:205
 msgid "Unsupported content type"
+msgstr "Ogiltig innehållstyp"
+
+#: superdesk/text_checkers/ai/__init__.py:95
+#: superdesk/text_checkers/ai/__init__.py:168
+#: superdesk/text_checkers/ai/__init__.py:235
+#, python-brace-format
+msgid "{service} service can't be found"
+msgstr ""
+
+#: superdesk/text_checkers/ai/imatrics.py:349
+#, python-brace-format
+msgid "[{name}] no tag UUID specified"
+msgstr ""
+
+#: superdesk/text_checkers/spellcheckers/__init__.py:149
+#, python-brace-format
+msgid "{sc_name} spellchecker can't be found"
+msgstr ""
+
+#: superdesk/text_checkers/spellcheckers/default.py:39
+#: superdesk/text_checkers/spellcheckers/default.py:57
+msgid "missing language for default spellchecker"
+msgstr ""
+
+#: superdesk/text_checkers/spellcheckers/grammalecte.py:222
+#: superdesk/text_checkers/spellcheckers/grammalecte.py:247
+msgid "Unexpected return code from Grammalecte"
+msgstr ""
+
+#: superdesk/text_checkers/spellcheckers/leuven_dutch.py:51
+#: superdesk/text_checkers/spellcheckers/leuven_dutch.py:83
+#, python-brace-format
+msgid "Unexpected return code from {}"
 msgstr ""
 
 #: apps/ldap/__init__.py:26 superdesk/users/__init__.py:29
@@ -686,6 +930,14 @@ msgstr "Hantera användare"
 #: apps/ldap/__init__.py:26 superdesk/users/__init__.py:29
 msgid "User can manage users."
 msgstr "Användare kan hantera användare."
+
+#: superdesk/users/async_service.py:441 superdesk/users/services.py:541
+msgid "Failed to send account activation email."
+msgstr ""
+
+#: superdesk/users/async_service.py:469 superdesk/users/services.py:568
+msgid "User not found"
+msgstr ""
 
 #: superdesk/vocabularies/__init__.py:30
 msgid "Prefered CV items"
@@ -704,6 +956,16 @@ msgstr "Hantera innehållsfält"
 #: superdesk/vocabularies_async/service.py:37
 msgid "User can manage vocabularies' contents."
 msgstr "Användare kan ändra värden i innehållsfält."
+
+#: superdesk/vocabularies/vocabularies.py:284
+#: superdesk/vocabularies_async/service.py:128
+msgid "Default vocabularies cannot be deleted"
+msgstr ""
+
+#: superdesk/vocabularies/vocabularies.py:299
+#, python-brace-format
+msgid "{} cannot be empty"
+msgstr ""
 
 #: apps/desk_routing.py:77
 msgid "Desk routing"
@@ -729,22 +991,22 @@ msgstr "Master Desk"
 msgid "User can access master desk."
 msgstr "Användare har tillgång till master desk."
 
-#: apps/desks.py:196 apps/desks_async/desks_async_service.py:93
+#: apps/desks.py:196 apps/desks_async/desks_async_service.py:97
 msgid ""
 "Cannot update Desk Type as there are article(s) referenced by the Desk."
 msgstr ""
 "Går inte att uppdatera Desk-typ då det finns artikel(lar) som refereras till"
 " av Desk."
 
-#: apps/desks.py:219 apps/desks_async/desks_async_service.py:110
+#: apps/desks.py:219 apps/desks_async/desks_async_service.py:114
 msgid "Cannot delete desk as it is assigned as default desk to user(s)."
 msgstr "Går inte ta bort desk då den är standard-desk för användare."
 
-#: apps/desks.py:231 apps/desks_async/desks_async_service.py:122
+#: apps/desks.py:231 apps/desks_async/desks_async_service.py:126
 msgid "Cannot delete desk as routing scheme(s) are associated with the desk"
 msgstr "Går inte radera desk då routing-schema(n) är länkade med desken"
 
-#: apps/desks.py:245 apps/desks_async/desks_async_service.py:136
+#: apps/desks.py:245 apps/desks_async/desks_async_service.py:140
 msgid ""
 "Cannot delete desk as it has article(s) or referenced by versions of the "
 "article(s)."
@@ -760,7 +1022,7 @@ msgstr "Förhandsvisning"
 msgid "Let user toggle Feature Preview on/off."
 msgstr "Låt användare växla förhandsvisning av/på."
 
-#: apps/archive/__init__.py:115 apps/monitoring.py:13
+#: apps/archive/__init__.py:120 apps/monitoring.py:13
 msgid "Monitoring view"
 msgstr "Bevakning"
 
@@ -854,172 +1116,197 @@ msgstr "Måste finnas en arbetsfas i en desk"
 msgid "Must have one incoming stage in a desk"
 msgstr "Måste finnas en inkommande fas i en desk"
 
-#: apps/archive/common.py:634 apps/tasks.py:100
+#: apps/archive/common.py:636 apps/tasks.py:108
 #, python-brace-format
 msgid "Invalid desk identifier {desk_id}"
 msgstr "Ogiltig deskidentifiering {desk_id}"
 
-#: apps/tasks.py:105
+#: apps/tasks.py:113
 #, python-brace-format
 msgid "User is not member of desk: {desk_id}"
 msgstr "Användare är inte deskmedlem: {desk_id}"
 
-#: apps/archive/common.py:640 apps/tasks.py:117
+#: apps/archive/common.py:642 apps/tasks.py:125
 #, python-brace-format
 msgid "Invalid stage identifier {stage_id}"
 msgstr "Ogiltig fasidentifiering {stage_id}"
 
-#: apps/tasks.py:158
+#: apps/tasks.py:168
 #, python-brace-format
 msgid "Error:{exception} in {rule_type} rule:{rule} for stage:{stage}"
 msgstr "Fel:{exception} i {rule_type} regel:{rule} för fas:{stage}"
 
-#: apps/tasks.py:338
+#: apps/tasks.py:348
 msgid "Tasks Management"
 msgstr "Uppdragshantering"
 
-#: apps/archive/__init__.py:116
+#: apps/archive/__init__.py:121
 msgid "Access to Monitoring view in left toolbar"
 msgstr "Tillgång till bevakning i vänster verktygsfält"
 
-#: apps/archive/__init__.py:119
+#: apps/archive/__init__.py:124
 msgid "Create content"
 msgstr "Skapa innehåll"
 
-#: apps/archive/__init__.py:119
+#: apps/archive/__init__.py:124
 msgid "Create and save content"
 msgstr "Skapa och spara innehåll"
 
-#: apps/archive/__init__.py:122
+#: apps/archive/__init__.py:127
 msgid "Ingest"
 msgstr "Importera"
 
-#: apps/archive/__init__.py:122
+#: apps/archive/__init__.py:127
 msgid "Access to ingest sources management"
 msgstr "Tillgång till källor för importhantering"
 
-#: apps/archive/__init__.py:124
+#: apps/archive/__init__.py:129
 msgid "Spike"
 msgstr "Släng"
 
-#: apps/archive/__init__.py:124
+#: apps/archive/__init__.py:129
 msgid "Spike/delete items"
 msgstr "Släng/radera"
 
-#: apps/archive/__init__.py:126
+#: apps/archive/__init__.py:131
 msgid "Spike view"
 msgstr "Släng vy"
 
-#: apps/archive/__init__.py:126
+#: apps/archive/__init__.py:131
 msgid "View spiked content"
 msgstr "Se borttaget innehåll"
 
-#: apps/archive/__init__.py:129
+#: apps/archive/__init__.py:134
 msgid "Unspike"
 msgstr "Återställ"
 
-#: apps/archive/__init__.py:129
+#: apps/archive/__init__.py:134
 msgid "Unspike/undelete content"
 msgstr "Återställt/oraderat innehåll"
 
-#: apps/archive/__init__.py:132
+#: apps/archive/__init__.py:137
 msgid "Edit Unique Name"
 msgstr "Redigera unikt namn"
 
-#: apps/archive/__init__.py:132
+#: apps/archive/__init__.py:137
 msgid "Edit unique name"
 msgstr "Redigera unikt namn"
 
-#: apps/archive/__init__.py:134
+#: apps/archive/__init__.py:139
 msgid "Hold"
 msgstr "Vänta"
 
-#: apps/archive/__init__.py:134
+#: apps/archive/__init__.py:139
 msgid "Hold content"
 msgstr "Håll kvar innehåll"
 
-#: apps/archive/__init__.py:135
+#: apps/archive/__init__.py:140
 msgid "Restore"
 msgstr "Återställ"
 
-#: apps/archive/__init__.py:135
+#: apps/archive/__init__.py:140
 msgid "Restore content"
 msgstr "Återställ innehåll"
 
-#: apps/archive/__init__.py:136
+#: apps/archive/__init__.py:141
 msgid "Update"
 msgstr "Ny version"
 
-#: apps/archive/__init__.py:136
+#: apps/archive/__init__.py:141
 msgid "Create an update"
 msgstr "Skapa uppdatering"
 
-#: apps/archive/__init__.py:139
+#: apps/archive/__init__.py:144
 msgid "Unlock content"
 msgstr "Lås upp innehåll"
 
-#: apps/archive/__init__.py:140
+#: apps/archive/__init__.py:145
 msgid "Unlock locked content by another user"
 msgstr "Lås upp innehåll som låsts av annan användare"
 
-#: apps/archive/__init__.py:144
+#: apps/archive/__init__.py:149
 msgid "Mark items for users"
 msgstr "Markera för användare"
 
-#: apps/archive/__init__.py:145
+#: apps/archive/__init__.py:150
 msgid "User can mark or unmark items for other users"
 msgstr "Användare kan markera eller avmarkera objekt för andra användare"
 
-#: apps/archive/archive.py:1310
-msgid "Client and server etags don't match"
-msgstr "Klient och server-etags matchar inte"
+#: apps/archive/archive.py:1302
+msgid "Content is missing"
+msgstr ""
 
-#: apps/archive/archive.py:1312
+#: apps/archive/archive.py:1313
 msgid "Request for Auto-save must have _id"
 msgstr "Begäran om Autospar måste ha _id"
 
-#: apps/archive/archive_correction.py:123
+#: apps/archive/archive_correction.py:141
 #, python-brace-format
 msgid "Failed to generate correction: {exception}"
 msgstr "Misslyckades att skapa rättelse: {exception}"
 
-#: apps/archive/archive_correction.py:136 apps/archive/archive_rewrite.py:148
+#: apps/archive/archive_correction.py:154 apps/archive/archive_rewrite.py:149
 msgid "Cannot find the article"
 msgstr "Artikeln går inte att hitta"
 
-#: apps/archive/archive_link.py:59 apps/archive/archive_rewrite.py:360
+#: apps/archive/archive_link.py:59 apps/archive/archive_rewrite.py:401
 msgid "Only updates can be unlinked!"
 msgstr "Endast uppdateringar kan vara olänkade!"
 
-#: apps/archive/archive_rewrite.py:152
+#: apps/archive/archive_media.py:66 apps/archive/upload_staging.py:151
+msgid "No media found"
+msgstr ""
+
+#: apps/archive/archive_media.py:136 apps/archive/archive_media.py:146
+#: apps/archive/upload_staging.py:206 apps/archive/upload_staging.py:227
+msgid "Staged upload not found or expired"
+msgstr ""
+
+#: apps/archive/archive_media.py:138 apps/archive/upload_staging.py:245
+msgid "Staged upload belongs to another user"
+msgstr ""
+
+#: apps/archive/archive_media.py:141
+msgid "Staged upload is not ready to commit"
+msgstr ""
+
+#: apps/archive/archive_media.py:158
+msgid "Staged upload is no longer available"
+msgstr ""
+
+#: apps/archive/archive_media.py:160
+msgid "Staged upload has already been committed"
+msgstr ""
+
+#: apps/archive/archive_rewrite.py:153
 msgid "Rewrite of an Item having embargo isn't possible"
 msgstr "Går inte att skriva om något i embargo"
 
-#: apps/archive/archive_rewrite.py:155
+#: apps/archive/archive_rewrite.py:156
 msgid "Event id does not exist"
 msgstr "Evenemang-id finns inte"
 
-#: apps/archive/archive_rewrite.py:158
+#: apps/archive/archive_rewrite.py:159
 msgid "Article has been rewritten before !"
 msgstr "Artikel har redan skrivits om !"
 
-#: apps/archive/archive_rewrite.py:171
+#: apps/archive/archive_rewrite.py:172
 msgid "Rewrite is not published. Cannot rewrite the story again."
 msgstr "Rewrite ej publicerad. Går inte att skriva om storyn igen."
 
-#: apps/archive/archive_rewrite.py:177
+#: apps/archive/archive_rewrite.py:178
 msgid "Rewrite story has been used as update before !"
 msgstr "Omskriven story har redan använts som uppdatering !"
 
-#: apps/archive/archive_rewrite.py:190
+#: apps/archive/archive_rewrite.py:191
 msgid "Rewrite story can only be text or pre-formatted !"
 msgstr "Rewrites kan bara vara text eller förformaterad !"
 
-#: apps/archive/archive_rewrite.py:195
+#: apps/archive/archive_rewrite.py:196
 msgid "Broadcast cannot be a update story !"
 msgstr "Sändning kan inte vara en uppdaterad story !"
 
-#: apps/archive/archive_rewrite.py:199
+#: apps/archive/archive_rewrite.py:200
 msgid "Rewrite item content profile does not match with Original item."
 msgstr "Omskriven innehållsprofil matchar inte originalet."
 
@@ -1041,22 +1328,50 @@ msgstr "Automatisk komplettering är inte aktiverat"
 msgid "Field %(field)s is not allowed"
 msgstr "Fält %(field)s är inte tillåtet"
 
-#: apps/archive/common.py:450 apps/archive/common.py:476
+#: apps/archive/common.py:452 apps/archive/common.py:478
 msgid "Document not found in archive collection"
 msgstr "Dokument ej hittat i arkivet"
 
-#: apps/archive/common.py:724 apps/archive/common.py:726
+#: apps/archive/common.py:726 apps/archive/common.py:728
 msgid "Schedule date is not recognized"
 msgstr "Schemadatum ej godkänt"
 
-#: apps/archive/common.py:730
+#: apps/archive/common.py:732
 msgid "Schedule cannot be earlier than now"
 msgstr "Schema kan inte bakdateras"
 
-#: apps/archive/common.py:746
+#: apps/archive/common.py:748
 #, python-brace-format
 msgid "{} date is not recognized"
 msgstr "{} datum ej godkänt"
+
+#: apps/archive/upload_staging.py:139
+msgid "Staged upload changed while processing"
+msgstr ""
+
+#: apps/archive/upload_staging.py:158
+msgid "Unsupported media type"
+msgstr ""
+
+#: apps/archive/upload_staging.py:195
+msgid "Failed to queue media processing"
+msgstr ""
+
+#: apps/archive/upload_staging.py:218
+msgid "Only upload confirmation is allowed"
+msgstr ""
+
+#: apps/archive/upload_staging.py:258
+msgid "Media processing failed. Remove the file and try again."
+msgstr ""
+
+#: apps/archive/upload_staging.py:310
+msgid "Staged media not found"
+msgstr ""
+
+#: apps/archive/upload_staging_processing.py:198
+msgid "Metadata extraction failed. Enter metadata manually."
+msgstr ""
 
 #: apps/archive_broadcast/__init__.py:27
 msgid "Broadcast"
@@ -1083,11 +1398,11 @@ msgstr "Ogiltig innehållstyp."
 msgid "Invalid content state."
 msgstr "Ogiltig innehållsstatus."
 
-#: apps/archived/archived.py:447
+#: apps/archived/archived.py:448
 msgid "Archive Management"
 msgstr "Arkivhantering"
 
-#: apps/archived/archived.py:448
+#: apps/archived/archived.py:449
 msgid "User can remove items from the archived"
 msgstr "Användare kan flytta material från arkivet "
 
@@ -1106,6 +1421,10 @@ msgid ""
 msgstr ""
 "Ojdå! Det här kontot har ändrats till Externt. Externa konton kan inte logga"
 " in."
+
+#: apps/auth/db/reset_password.py:61
+msgid "Invalid token received"
+msgstr ""
 
 #: apps/auth/db/reset_password.py:80
 msgid "Either key:password or email must be provided"
@@ -1155,15 +1474,23 @@ msgstr "Läsrättigheter för kontaktlistor"
 msgid "View Contacts"
 msgstr "Se kontaktlista"
 
-#: apps/contacts/service.py:134
+#: apps/contacts/service.py:138
 #, python-brace-format
 msgid "Contacts of type \"{contact_type}\" must have an email address"
 msgstr "Kontakttyp \"{contact_type}\" måste ha en e-postadress"
 
-#: apps/content_filters/filter_condition/filter_condition_field.py:73
+#: apps/content_filters/filter_condition/filter_condition_field.py:74
 #, python-brace-format
 msgid "Invalid filter conditions field {field}"
 msgstr "Ogiltiga filtervillkorsfält {field}"
+
+#: apps/content_lists/module.py:82
+msgid "Content Lists"
+msgstr "Artikellistor"
+
+#: apps/content_lists/module.py:82
+msgid "Manage content lists"
+msgstr ""
 
 #: apps/content_types/__init__.py:13
 msgid "Content Profile"
@@ -1223,7 +1550,7 @@ msgid "Send Content to Personal desk"
 msgstr "Skicka innehåll till privat desk"
 
 #: apps/duplication/archive_copy.py:55
-#: apps/duplication/archive_duplication.py:133
+#: apps/duplication/archive_duplication.py:142
 #: apps/duplication/archive_move.py:129
 #: apps/duplication/archive_translate.py:60
 #, python-brace-format
@@ -1234,7 +1561,7 @@ msgstr "Kunde inte hitta innehåll med guid: {guid}"
 msgid "Copy is not allowed on items in a desk."
 msgstr "Ej tillåtet att kopiera material i en desk."
 
-#: apps/duplication/archive_duplication.py:56
+#: apps/duplication/archive_duplication.py:57
 msgid "Duplicate to Personal space is not allowed."
 msgstr "Kopiering till privat skrivbord ej tillåtet."
 
@@ -1247,7 +1574,7 @@ msgstr "Kunde inte hitta byråmaterial med _id: {id}"
 msgid "Item is locked for move by another user."
 msgstr "Annan användare har låst materialet för flyttning."
 
-#: apps/duplication/archive_move.py:198
+#: apps/duplication/archive_move.py:199
 msgid "Move is not allowed within the same stage."
 msgstr "Flytt ej tillåten inom samma fas."
 
@@ -1255,11 +1582,11 @@ msgstr "Flytt ej tillåten inom samma fas."
 msgid "Content export"
 msgstr "Exportera innehåll"
 
-#: apps/export/service.py:95
+#: apps/export/service.py:103
 msgid "No items to export."
 msgstr "Finns ingenting att exportera."
 
-#: apps/export/service.py:100
+#: apps/export/service.py:108
 msgid "Formatter not found for requested format type."
 msgstr "Formaterare ej hittad för önskad formattyp."
 
@@ -1296,11 +1623,6 @@ msgstr "Destinationsdesk kan inte vara tom."
 msgid "provider not found source={source}"
 msgstr "nyhetsbyrå hittade inte källa={source}"
 
-#: apps/io/feeding_services/reuters.py:149
-#, python-brace-format
-msgid "Not found {payload}"
-msgstr "Ej hittad {payload}"
-
 #: apps/item_autosave/components/item_autosave.py:32
 msgid "Invalid item identifier"
 msgstr "Ogiltig identifiering"
@@ -1329,6 +1651,10 @@ msgstr "Gick inte att analysera svaret från Alchemy-service"
 msgid "Not set a keywords provider"
 msgstr "Inte inlagt huvudnyhetsbyrå"
 
+#: apps/ldap/commands.py:74
+msgid "Username not found"
+msgstr ""
+
 #: apps/ldap/ldap.py:107
 msgid ""
 "User does not belong to security Group or could not find the user profile."
@@ -1342,7 +1668,7 @@ msgstr "Ingen användare hittad i AD"
 
 #: apps/ldap/ldap.py:204 apps/ldap/ldap.py:211
 msgid "Invalid Credentials."
-msgstr "Ogiltiga referenser."
+msgstr "Ogiltiga inloggningsuppgifter."
 
 #: apps/ldap/ldap.py:215
 msgid "User already exists in the system."
@@ -1418,7 +1744,7 @@ msgstr "Försöker referera till sig själv som relatering."
 
 #: apps/packages/package_service.py:268
 msgid "Content associated multiple times"
-msgstr "Innehåll länkat flera gånger"
+msgstr "Innehållet relaterat flera gånger"
 
 #: apps/packages/package_service.py:274
 #, python-brace-format
@@ -1500,49 +1826,49 @@ msgstr ""
 "Att radera ett publicerat material har ett arbetsflöde implementerat genom "
 "remove_expired()."
 
-#: apps/publish/content/common.py:193
+#: apps/publish/content/common.py:194
 msgid "Cannot find article to publish"
-msgstr ""
+msgstr "Kan inte hitta artikel att publicera"
 
-#: apps/publish/content/common.py:328
+#: apps/publish/content/common.py:369
 msgid "Item didn't match any Products"
-msgstr ""
+msgstr "Innehållet matchade inga produkter"
 
-#: apps/publish/content/common.py:330
+#: apps/publish/content/common.py:371
 msgid "Item not published to any Subscribers"
-msgstr ""
+msgstr "Innehållet publicerades inte till några målgrupper"
 
-#: apps/publish/content/common.py:332
+#: apps/publish/content/common.py:373
 msgid "Failed to route item"
-msgstr ""
+msgstr "Misslyckades att skicka innehållet"
 
-#: apps/publish/content/common.py:356
+#: apps/publish/content/common.py:398
 #, python-brace-format
 msgid "Key is missing on article to be published: {exception}"
 msgstr "Nyckel saknas för artikel som ska publiceras: {exception}"
 
-#: apps/publish/content/common.py:361
+#: apps/publish/content/common.py:403
 #, python-brace-format
 msgid "Failed to publish the item: {id}"
 msgstr "Gick inte att publicera: {id}"
 
-#: apps/publish/content/common.py:413
+#: apps/publish/content/common.py:455
 msgid "Embargo can't be set after publishing"
 msgstr "Embargo kan inte anges efter publicering"
 
-#: apps/publish/content/common.py:417
+#: apps/publish/content/common.py:459
 msgid "Dateline can't be modified on kill or take down"
 msgstr "Datum kan inte ändras vid avpublicering eller stoppsignal"
 
-#: apps/publish/content/common.py:422
+#: apps/publish/content/common.py:464
 msgid "Cannot publish the story after Update is published."
 msgstr "Går inte publicera storyn när Uppdatering är publicerad."
 
-#: apps/publish/content/common.py:434
+#: apps/publish/content/common.py:476
 msgid "Can't publish update until original story is published."
 msgstr "Kan inte publicera uppdatering förrän originalstoryn är publicerad."
 
-#: apps/publish/content/common.py:477
+#: apps/publish/content/common.py:519
 msgid ""
 "There are unpublished related items that won't be sent out as related items."
 " Do you want to publish the article anyway?"
@@ -1550,25 +1876,25 @@ msgstr ""
 "Opublicerat relaterat material kommer inte skickas ut som relaterat. Vill du"
 " publicera artikeln ändå?"
 
-#: apps/publish/content/common.py:489
+#: apps/publish/content/common.py:531
 #, python-brace-format
 msgid "Package cannot be {state}"
 msgstr "Paket kan inte vara {state}"
 
-#: apps/publish/content/common.py:492
+#: apps/publish/content/common.py:534
 msgid "Package cannot have Embargo"
 msgstr "Paket kan inte ha Embargo"
 
-#: apps/publish/content/common.py:503
+#: apps/publish/content/common.py:545
 msgid "Cannot publish an item which is marked as Not for Publication"
 msgstr "Går inte att publicera något märkt: Inte för publicering "
 
-#: apps/publish/content/common.py:508
+#: apps/publish/content/common.py:550
 #, python-brace-format
 msgid "Can't {operation} as item state is {state}"
 msgstr "Går inte {operation} då status är {state}"
 
-#: apps/publish/content/common.py:510
+#: apps/publish/content/common.py:552
 #, python-brace-format
 msgid ""
 "Can't {operation} as either package state or one of the items state is "
@@ -1577,45 +1903,45 @@ msgstr ""
 "Går inte {operation} då status för antingen paket eller ett av objekten är "
 "{state}"
 
-#: apps/publish/content/common.py:559 apps/publish/content/publish.py:63
+#: apps/publish/content/common.py:617 apps/publish/content/publish.py:66
 msgid "Empty package cannot be published!"
 msgstr "Tomt paket kan inte publiceras!"
 
-#: apps/publish/content/common.py:580 apps/publish/content/common.py:621
+#: apps/publish/content/common.py:638 apps/publish/content/common.py:679
 #, python-brace-format
 msgid "Package item with id: {guid} does not exist."
 msgstr "Paket med id: {guid} finns inte."
 
-#: apps/publish/content/common.py:789
+#: apps/publish/content/common.py:844
 #, python-brace-format
 msgid "Item cannot contain associated {state} item."
-msgstr "Kan inte innehålla länkat objekt {state}."
+msgstr "Kan inte innehålla relaterat objekt med status {state}."
 
-#: apps/publish/content/common.py:793
+#: apps/publish/content/common.py:848
 msgid "Associated item is scheduled later than current item."
 msgstr "Det relaterade innehållet är schemalagt senare än detta."
 
-#: apps/publish/content/common.py:796
+#: apps/publish/content/common.py:851
 msgid "Item cannot have associated items with Embargo"
-msgstr "Kan inte innehålla länkade objekt belagda med embargo"
+msgstr "Kan inte innehålla relaterade objekt belagda med embargo"
 
-#: apps/publish/content/common.py:808
+#: apps/publish/content/common.py:863
 #, python-brace-format
 msgid "Associated item {name} {error}"
-msgstr "Länkat {name} {error}"
+msgstr "Relaterat innehåll {name} {error}"
 
-#: apps/publish/content/common.py:820
+#: apps/publish/content/common.py:875
 msgid "packaged item is locked by another user"
 msgstr "paket låst av annan användare"
 
-#: apps/publish/content/common.py:829
+#: apps/publish/content/common.py:884
 msgid "packaged item is locked by you. Unlock it and try again"
 msgstr "Paket låst av dig. Lås upp och försök igen"
 
-#: apps/publish/content/common.py:970
+#: apps/publish/content/common.py:1025
 #, python-brace-format
 msgid "Associated item \"{}\" does not exist in the system"
-msgstr "Länkat objekt \"{}\" finns inte i systemet"
+msgstr "Relaterat innehåll \"{}\" finns inte i systemet"
 
 #: apps/publish/content/kill.py:83
 msgid ""
@@ -1641,40 +1967,40 @@ msgstr "Ogiltig identifiering {item_id}"
 msgid "Circular reference in item {item_id}"
 msgstr "Cirkulär referens i {item_id}"
 
-#: apps/publish/content/resend.py:95
+#: apps/publish/content/resend.py:98
 msgid "Failed to route item to publish queue!"
-msgstr ""
+msgstr "Misslyckades att skicka innehållet till publiceringskön!"
 
-#: apps/publish/content/resend.py:104
+#: apps/publish/content/resend.py:107
 msgid "No subscribers selected!"
 msgstr "Inga prenumeranter valda!"
 
-#: apps/publish/content/resend.py:111
+#: apps/publish/content/resend.py:114
 msgid "No active subscribers found!"
 msgstr "Inga aktiva prenumeranter hittades!"
 
-#: apps/publish/content/resend.py:118
+#: apps/publish/content/resend.py:121
 msgid "Only wire subscribers can receive broadcast stories!"
 msgstr "Endast print/papper-prenumeranter kan ta emot broadcasts!"
 
-#: apps/publish/content/resend.py:130
+#: apps/publish/content/resend.py:133
 msgid "Story couldn't be found!"
 msgstr "Story hittades inte!"
 
-#: apps/publish/content/resend.py:133
+#: apps/publish/content/resend.py:136
 msgid "Only text stories can be resent!"
 msgstr "Endast textstories kan skickas igen!"
 
-#: apps/publish/content/resend.py:142
+#: apps/publish/content/resend.py:145
 msgid "Only published, corrected or killed stories can be resent!"
 msgstr "Endast publicerade, rättade eller spärrade stories kan återskickas!"
 
-#: apps/publish/content/resend.py:147
+#: apps/publish/content/resend.py:150
 #, python-brace-format
 msgid "Please use the newest version {version} to resend!"
 msgstr "Använd nyaste versionen {version} för att skicka igen!"
 
-#: apps/publish/content/resend.py:151
+#: apps/publish/content/resend.py:154
 msgid "Updated story cannot be resent!"
 msgstr "Uppdaterad story kan inte skickas igen!"
 
@@ -1790,10 +2116,12 @@ msgid ""
 "You were mentioned in \"%(item_name)s\" (\"%(rundown_name)s\") comment by "
 "%(user)s."
 msgstr ""
+"Du omnämndes i \"%(item_name)s\" (\"%(rundown_name)s\") kommentar av "
+"%(user)s."
 
 #: apps/rundowns/shows.py:35
 msgid "Can't remove show if there are rundowns."
-msgstr ""
+msgstr "Kan inte ta bort sändning om det är schemalagt."
 
 #: apps/saved_searches/__init__.py:58
 msgid "Global searches"
@@ -1866,7 +2194,7 @@ msgstr "Ej auktoriserad att ändra global sökning."
 
 #: apps/saved_searches/saved_searches.py:313
 msgid "Saved Search Item Lookup not provided"
-msgstr ""
+msgstr "Sparat sökfält är inte definierat"
 
 #: apps/saved_searches/saved_searches.py:319
 msgid "Invalid Saved Search"
@@ -1874,7 +2202,7 @@ msgstr "Ogiltig Sparad sökning"
 
 #: apps/saved_searches/saved_searches.py:332
 msgid "Invalid cursor type"
-msgstr ""
+msgstr "Ogiltig pekar-typ"
 
 #: apps/search_providers/__init__.py:29
 msgid "Manage Search Providers"
@@ -1925,60 +2253,83 @@ msgstr "Skapa mallar"
 msgid "Manage other user personal template"
 msgstr "Hantera annan personlig mall"
 
-#: apps/templates/content_templates.py:234
+#: apps/templates/content_templates.py:265
 #, python-brace-format
 msgid "Invalid kill template. {fields} are not allowed"
 msgstr "Ogiltig stoppmall. {fält} ej tillåtna"
 
-#: apps/templates/content_templates.py:297
+#: apps/templates/content_templates.py:328
 msgid "Kill templates can not be deleted."
 msgstr "Spärrade mallar går inte att ta bort."
 
-#: apps/templates/content_templates.py:399
+#: apps/templates/content_templates.py:428
+msgid "Kill templates can not be assigned to desks"
+msgstr ""
+
+#: apps/templates/content_templates.py:430
 msgid "Kill templates must be public"
 msgstr "Nedtagnings-mallar måste vara publika"
 
-#: apps/templates/content_templates.py:415
+#: apps/templates/content_templates.py:446
 msgid "Templates that are not create type can only be assigned to one desk!"
 msgstr "Mallar av icke-skapa-typ kan bara tilldelas en desk!"
 
-#: apps/templates/content_templates.py:446
+#: apps/templates/content_templates.py:477
 #, python-brace-format
 msgid "You dont have the privilege to {action} another user personal template"
 msgstr "Du saknar behörighet till {action} annans personliga användarmall"
 
-#: apps/templates/content_templates.py:450
+#: apps/templates/content_templates.py:481
 #, python-brace-format
 msgid "You dont have the privilege to {action} the public template"
 msgstr "Du saknar behörighet till {action} den allmänna mallen"
 
+#: apps/templates/content_templates.py:512
+msgid "Invalid Template Name"
+msgstr ""
+
+#: apps/templates/content_templates.py:515
+msgid "Invalid Item"
+msgstr ""
+
+#: apps/templates/content_templates.py:519
+msgid "Invalid Template"
+msgstr ""
+
+#: apps/templates/content_templates.py:547
+#: apps/templates/content_templates.py:564
+#, python-brace-format
+msgid "{} Template missing."
+msgstr ""
+
 #: apps/user_availability/__init__.py:27
 msgid "Availability - view"
-msgstr ""
+msgstr "Tillgänglighet - visa"
 
 #: apps/user_availability/__init__.py:28
 msgid "User can view availability dashboard"
-msgstr ""
+msgstr "Användare kan visa tillgänglighetspanel"
 
 #: apps/user_availability/__init__.py:33
 msgid "Availability - manage"
-msgstr ""
+msgstr "Tillgänglighet - hantera"
 
 #: apps/user_availability/__init__.py:34
 msgid "User can overwrite availability settings that each user has set"
 msgstr ""
+"Användaren kan åsidosätta andra användares tillgänglighetsinställningar."
 
 #: apps/user_availability/__init__.py:39
 msgid "Availability - manage own availability"
-msgstr ""
+msgstr "Tillgänglighet - hantera egen tillgänglighet"
 
 #: apps/user_availability/__init__.py:40
 msgid "User will see a section in profile to set own availability"
-msgstr ""
+msgstr "Användaren kan ange sin egen tillgänglighet i sin profil."
 
 #: apps/user_availability/privileges.py:24
 msgid "You can only modify your own availability settings."
-msgstr ""
+msgstr "Du kan endast ändra din egen tillgänglighet."
 
 #: apps/validate/validate.py:42
 msgid "Abstract"

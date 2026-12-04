@@ -649,6 +649,41 @@ Default: ``'superdesk@localhost'``
 
 Can be overridden with the ``MAIL_DEFAULT_SENDER`` environment variable.
 
+``MAIL_USE_CELERY``
+^^^^^^^^^^^^^^^^^^^
+
+Default: ``None``
+
+* ``True``: Send all emails using celery tasks
+* ``False``: Send all emails in current asyncio event loop
+* ``None``: Send email using celery, if inside Quart context, otherwise sends in current asyncio event loop
+
+``EMAIL_DEFAULT_SENDER_NAME``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Default: ``None``
+
+Optional default email sender name.
+
+Can be overridden with the ``EMAIL_DEFAULT_SENDER_NAME`` environment variable.
+
+``EMAIL_SENDER_NAME_LANGUAGE_MAP``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Default: ``{}``
+
+Optional language to Email Sender map
+When sending an email, the system will attempt to use the sender from this map
+based on the language from the user profile, falling back to ``EMAIL_DEFAULT_SENDER_NAME`` if not found
+
+Example::
+
+    EMAIL_DEFAULT_SENDER_NAME = "Superdesk"
+    EMAIL_SENDER_NAME_LANGUAGE_MAP = {
+        "en": "Superdesk",
+        "de": "Super Schreibtisch",
+    }
+
 ``ADMINS``
 ^^^^^^^^^^
 
