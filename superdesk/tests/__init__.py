@@ -658,6 +658,7 @@ class AsyncTestCase(IsolatedAsyncioTestCase):
         app_config = setup_config(deepcopy(cls.app_config), False)
         cls.app = SuperdeskAsyncApp(MockWSGI(config=app_config))
         setattr(setup, "app", cls.app)
+        setattr(setup, "reset", True)
         await cls.resetDatabase(True)
         cls.app.start()
 

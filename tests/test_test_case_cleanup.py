@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, Mock, call, patch
 from superdesk.core.app import SuperdeskAsyncApp
 from superdesk.factory.app import SuperdeskApp
 from superdesk.tests import AsyncFlaskTestCase, AsyncTestCase, MockWSGI, setup, stop_previous_app
+from superdesk.tests import TestCase as FlaskTestCase
 
 
 class AppReference:
@@ -15,6 +16,30 @@ class AppReference:
 
 
 class TestClassCleanup(IsolatedAsyncioTestCase):
+    async def test_first_async_class_is_replaced_by_default_flask_class(self):
+        class AsyncCase(AsyncTestCase):
+            pass
+
+        class FlaskCase(FlaskTestCase):
+            pass
+
+        with patch.dict(setup.__dict__, clear=True), patch("superdesk.core.app._global_app", None):
+            try:
+                await AsyncCase.asyncSetUpClass()
+                async_app = AsyncCase.app
+                await AsyncCase.asyncTearDownClass()
+
+                await FlaskCase.asyncSetUpClass()
+
+                self.assertIsInstance(FlaskCase.app, SuperdeskApp)
+                self.assertIsNot(FlaskCase.app, async_app)
+                self.assertFalse(async_app.running)
+            finally:
+                if "test_context" in FlaskCase.__dict__:
+                    await FlaskCase.test_context.pop()
+                await stop_previous_app()
+                await FlaskCase.asyncTearDownClass()
+
     async def test_stops_standalone_async_app_after_connection_cleanup(self):
         with (
             patch("superdesk.core.app._global_app", None),
