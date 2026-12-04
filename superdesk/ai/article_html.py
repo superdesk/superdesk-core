@@ -76,6 +76,8 @@ _ALLOWED_ATTRS: Mapping[str, frozenset[str]] = {
     "div": frozenset({"class"}),
     "hr": frozenset({PLACEHOLDER_ATTR}),
     "span": frozenset({CUSTOM_EDITOR_TAG_ATTR}),
+    "td": frozenset({"rowspan", "colspan"}),
+    "th": frozenset({"rowspan", "colspan"}),
 }
 
 _ALL_ALLOWED_ATTRS = frozenset().union(*_ALLOWED_ATTRS.values())
@@ -553,7 +555,7 @@ def parse_fields(answer: str, expected: Collection[str]) -> dict[str, str]:
     ignored. A blank section is refused, as it would erase a field that had text.
 
     :raises AIAnswerError: If a section is missing, repeated, blank or unexpected, or a field tag is
-        left outside the sections
+        left outside or inside the sections
     """
 
     if not answer.strip():
@@ -564,7 +566,8 @@ def parse_fields(answer: str, expected: Collection[str]) -> dict[str, str]:
     for match in _FIELD_SECTION_RE.finditer(answer):
         name = match.group("name")
 
-        if name not in expected or name in fields:
+        # A field tag inside a section is a section left open or one nested in another
+        if name not in expected or name in fields or _STRAY_FIELD_TAG_RE.search(match.group("content")):
             raise AIAnswerError(gettext("The AI provider answered with a section that could not be read."))
 
         fields[name] = match.group("content").strip()

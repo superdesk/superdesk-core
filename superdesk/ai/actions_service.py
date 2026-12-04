@@ -17,7 +17,7 @@ from superdesk.vocabularies_async.service import VocabulariesService
 from .article_html import UnreadableHTMLError
 from .errors import AIAnswerError, AIErrorKind, AIProviderError
 from .events_service import AIRunRecord, record_run
-from .field_actions import BODY_FIELD, FieldsRequest
+from .field_actions import BODY_FIELD, FieldsRequest, has_alt_text
 from .models import (
     BUILT_IN_TEXT_FIELDS,
     FIELD_TO_FIELD_ACTION_TYPES,
@@ -602,7 +602,8 @@ class AIActionsService(AsyncResourceService[AIAction]):
     def _get_input_values(self, action: AIAction, payload: RunActionPayload, item: dict[str, Any]) -> dict[str, str]:
         """Value of every input field to run that has text, the client's over the item's
 
-        Built-in fields are read from the top level of the item, custom fields from ``extra``.
+        Built-in fields are read from the top level of the item, custom fields from ``extra``. For a
+        translation, the alt text of an image or a video counts as text.
 
         :raises SuperdeskApiError: If none of the fields has text
         """
@@ -611,12 +612,15 @@ class AIActionsService(AsyncResourceService[AIAction]):
         provided = payload.fields or {}
         extra = item.get("extra")
         extra = extra if isinstance(extra, dict) else {}
+        is_translation = action.action_type == AIActionType.TRANSLATION
         values: dict[str, str] = {}
 
         for name in names:
             stored = item.get(name) if name in BUILT_IN_TEXT_FIELDS else extra.get(name)
             value = provided.get(name, stored)
-            if isinstance(value, str) and get_text(value, content="html", lf_on_block=True).strip():
+            if not isinstance(value, str):
+                continue
+            if get_text(value, content="html", lf_on_block=True).strip() or (is_translation and has_alt_text(value)):
                 values[name] = value
 
         if not values:

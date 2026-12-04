@@ -13,7 +13,7 @@ from unittest import IsolatedAsyncioTestCase
 
 from superdesk.ai.article_html import render_fields
 from superdesk.ai.errors import AIAnswerError
-from superdesk.ai.field_actions import FieldsRequest
+from superdesk.ai.field_actions import FieldsRequest, has_alt_text
 
 from .article_html_test import (
     ARTICLE_EMBED,
@@ -170,6 +170,19 @@ class ReadAnswerTestCase(IsolatedAsyncioTestCase):
         with self.assertRaises(AIAnswerError):
             request.read_answer(echo(request, body_html="<script>alert(1)</script>"))
 
+    async def test_a_field_whose_text_the_answer_dropped_is_an_error_even_with_markup_left(self):
+        request = FieldsRequest({"body_html": "<p>Text</p>"})
+
+        with self.assertRaises(AIAnswerError):
+            request.read_answer(echo(request, body_html="<p><br></p>"))
+
+    async def test_a_field_with_only_a_block_can_be_answered_with_only_the_block(self):
+        request = FieldsRequest({"body_html": IMAGE})
+
+        answer = request.read_answer(echo(request))
+
+        self.assertIn("Pineapple alt", answer.fields["body_html"].text)
+
     async def test_a_plain_field_that_is_empty_once_its_markup_is_dropped_is_an_error(self):
         request = FieldsRequest({"headline": "Council meets"})
 
@@ -181,6 +194,12 @@ class ReadAnswerTestCase(IsolatedAsyncioTestCase):
 
         with self.assertRaises(AIAnswerError):
             request.read_answer(echo(request, **{"body_html.caption.0": "<i></i>"}))
+
+    async def test_a_caption_answered_with_only_a_space_entity_is_an_error(self):
+        request = FieldsRequest({"body_html": CODE_EMBED}, True)
+
+        with self.assertRaises(AIAnswerError):
+            request.read_answer(echo(request, **{"body_html.caption.0": "&nbsp;"}))
 
     async def test_an_html_answer_the_parser_cannot_read_is_an_error(self):
         request = FieldsRequest({"body_html": "<p>Body</p>"})
@@ -402,3 +421,14 @@ class CaptionPriorityAndEntitiesTestCase(IsolatedAsyncioTestCase):
         answered = request.read_answer(echo(request, headline="<b>Why &amp;lt; matters</b>")).fields["headline"]
 
         self.assertEqual(answered.text, "Why &lt; matters")
+
+
+class AltTextTestCase(IsolatedAsyncioTestCase):
+    async def test_a_media_block_with_an_alt_text_has_one(self):
+        self.assertTrue(has_alt_text(media_block("editor_0", "", "A pineapple")))
+
+    async def test_a_media_block_with_a_blank_alt_text_has_none(self):
+        self.assertFalse(has_alt_text(media_block("editor_0", "Pineapple", " ")))
+
+    async def test_plain_text_has_none(self):
+        self.assertFalse(has_alt_text('alt="A pineapple"'))

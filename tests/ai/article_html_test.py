@@ -389,6 +389,13 @@ class CleanHtmlTestCase(IsolatedAsyncioTestCase):
     async def test_a_table_is_kept(self):
         self.assertEqual(clean_html(TABLE), TABLE)
 
+    async def test_the_merged_cells_of_a_table_are_kept(self):
+        table = (
+            '<table><tbody><tr><th colspan="2">Fruit</th></tr><tr><td rowspan="2">Pineapple</td></tr></tbody></table>'
+        )
+
+        self.assertEqual(clean_html(table), table)
+
     async def test_the_multi_line_quote_keeps_its_div_and_class(self):
         self.assertEqual(clean_html(MULTI_LINE_QUOTE), MULTI_LINE_QUOTE)
 
@@ -615,6 +622,9 @@ class ParseFieldsTestCase(IsolatedAsyncioTestCase):
 
     async def test_a_field_answered_twice_is_an_invalid_response(self):
         self.assertInvalidResponse('<field name="headline">T</field><field name="headline">U</field>', ["headline"])
+
+    async def test_a_section_nested_in_another_is_an_invalid_response(self):
+        self.assertInvalidResponse('<field name="headline">First<field name="other">Second</field>', ["headline"])
 
     async def test_a_section_that_is_never_closed_is_an_invalid_response(self):
         self.assertInvalidResponse(

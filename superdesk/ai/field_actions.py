@@ -54,9 +54,27 @@ class FieldsAnswer(NamedTuple):
     associations: dict[str, dict[str, str]]
 
 
+def has_alt_text(value: str) -> bool:
+    """Whether a media block of the field has an alt text, which a translation sends even with no other text"""
+
+    if not has_markup(value):
+        return False
+
+    try:
+        _, blocks = protect_blocks(value)
+    except UnreadableHTMLError:
+        # Kept, so the run refuses it as unreadable instead of as empty
+        return True
+
+    return any(block.association_key and block.alt and block.alt.strip() for block in blocks)
+
+
 @dataclass
 class _SentField:
     is_html: bool
+
+    #: Whether the field has text besides its blocks, an answer that loses it all would erase it
+    has_text: bool = True
     blocks: list[ProtectedBlock] = field(default_factory=list)
 
     first_number: int = 0
@@ -83,7 +101,12 @@ class FieldsRequest:
 
             protected, blocks = protect_blocks(value, first_number=block_count)
             self.sections[name] = clean_html(protected)
-            self._fields[name] = _SentField(is_html=True, blocks=blocks, first_number=block_count)
+            self._fields[name] = _SentField(
+                is_html=True,
+                has_text=bool(read_plain_text(self.sections[name]).strip()),
+                blocks=blocks,
+                first_number=block_count,
+            )
             block_count += len(blocks)
 
             if translate_captions:
@@ -131,7 +154,7 @@ class FieldsRequest:
         plain = {name: read_plain_text(text) for name, text in parsed.items() if name not in self._fields}
 
         for name, text in plain.items():
-            if not text:
+            if not text.strip():
                 raise no_answer_error()
 
         fields: dict[str, AnsweredField] = {}
@@ -143,13 +166,14 @@ class FieldsRequest:
                 except UnreadableHTMLError:
                     raise AIAnswerError(gettext("The AI provider answered with HTML that could not be read."))
 
-                if not cleaned.strip():
+                text = read_plain_text(cleaned)
+                if not cleaned.strip() or (sent.has_text and not text.strip()):
                     raise no_answer_error()
 
                 captions = {number: plain[section] for number, section in sent.captions.items()}
                 alts = {number: plain[section] for number, section in sent.alts.items()}
                 restored = restore_blocks(cleaned, sent.blocks, captions, alts, sent.first_number)
-                fields[name] = AnsweredField(restored, len(read_plain_text(cleaned)))
+                fields[name] = AnsweredField(restored, len(text))
             else:
                 text = read_plain_text(parsed[name])
                 if not text.strip():

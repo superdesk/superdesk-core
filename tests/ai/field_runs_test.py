@@ -776,6 +776,21 @@ class CaptionsFromTheHtmlRunTestCase(FieldRunTestCase):
         self.assertIn('<field name="body_html.associations.editor_0.alt_text">Alt B</field>', message)
         self.assertNotIn("Caption A", message)
 
+    async def test_a_body_with_only_an_image_and_its_alt_text_is_translated(self):
+        image = (
+            '<!-- EMBED START Image {id: "editor_0"} --><figure><img src="b.jpg" alt="A pineapple" /></figure>'
+            '<!-- EMBED END Image {id: "editor_0"} -->'
+        )
+        await self._insert_item(body_html=image)
+        sent = FieldsRequest({"body_html": image}, True)
+        await self._capture(render_fields({**sent.sections, "body_html.associations.editor_0.alt_text": "Un ananas"}))
+        action = await self._create_action(TRANSLATION, input_fields=["body_html"])
+
+        response = await self._run(action["_id"], language="fr")
+
+        self.assertEqual(response.status_code, 200, await response.get_data())
+        self.assertEqual((await response.get_json())["associations"], {"editor_0": {"alt_text": "Un ananas"}})
+
     async def test_the_description_of_a_code_embed_is_translated_in_the_run(self):
         await self._insert_item(body_html=f"<p>x</p>{EMBED_BLOCK}")
         sent = FieldsRequest({"body_html": f"<p>x</p>{EMBED_BLOCK}"}, True)
