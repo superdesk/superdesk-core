@@ -1,5 +1,6 @@
 import logging
-from typing import Any, List
+from dataclasses import dataclass
+from typing import Any, Callable, List
 
 from quart_babel import gettext
 
@@ -10,30 +11,49 @@ from superdesk.errors import SuperdeskApiError
 from superdesk.text_utils import get_text
 from superdesk.users.services import get_invisible_stages_async
 from superdesk.utc import utcnow
+from superdesk.vocabularies_async import get_languages
 from superdesk.vocabularies_async.service import VocabulariesService
 
-from .errors import AIErrorKind, AIProviderError
+from .article_html import UnreadableHTMLError
+from .errors import AIAnswerError, AIErrorKind, AIProviderError
 from .events_service import AIRunRecord, record_run
+from .field_actions import BODY_FIELD, FieldsRequest, has_alt_text
 from .models import (
     BUILT_IN_TEXT_FIELDS,
+    FIELD_TO_FIELD_ACTION_TYPES,
     SINGLE_ANSWER_ACTION_TYPES,
     AIAction,
+    AIActionType,
     AIProvider,
     RunActionPayload,
 )
 from .prompts import (
-    PLAIN_TEXT_ACTION_TYPES,
     SUPPORTED_ACTION_TYPES,
     parse_suggestions,
+    render_fields_system_prompt,
+    render_fields_user_message,
     render_system_prompt,
     render_user_message,
-    unsupported_action_type,
 )
 from .providers import get_client
 from .providers.base import CompletionMessage, CompletionRequest, CompletionResult
 from .providers_service import AIProvidersService
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class _PreparedRun:
+    """What a run sends to the provider, and how to read what it answers with"""
+
+    messages: list[CompletionMessage]
+    input_chars: int
+    language: str | None
+    json_mode: bool
+    max_tokens: int | None
+
+    #: Turns the completion into the part of the response that holds the answers
+    read: Callable[[CompletionResult], dict[str, Any]]
 
 
 def _new_names(names: list[Any], stored: list[str]) -> list[str]:
@@ -45,9 +65,8 @@ def _new_names(names: list[Any], stored: list[str]) -> list[str]:
 class AIActionsService(AsyncResourceService[AIAction]):
     """Service for the ``ai_actions`` resource.
 
-    A summary has a single answer by definition, so ``suggestions_count`` is forced to 1 for the
-    types in ``SINGLE_ANSWER_ACTION_TYPES``. It is forced here rather than in a model validator
-    because only the fields present in the client's payload are written to the database on a PATCH,
+    The types in ``SINGLE_ANSWER_ACTION_TYPES`` have a single answer by definition, so ``suggestions_count``
+    is forced to 1 for them. It is forced here rather than in a model validator because only the fields present in the client's payload are written to the database on a PATCH,
     so a value a validator derived from another field would be validated and then dropped.
 
     Some rules apply only to what a create or update changes, see ``_validate_changes``.
@@ -193,7 +212,7 @@ class AIActionsService(AsyncResourceService[AIAction]):
         updates["parameters"] = {**original.parameters.to_dict(), **parameters}
 
     async def run(self, action: AIAction, payload: RunActionPayload, user_id: str | None = None) -> dict[str, Any]:
-        """Run an action against one item and return the suggestions it produced
+        """Run an action against one item and return the answers it produced
 
         :param action: The action to run
         :param payload: The item to run it against, with the text the client currently holds
@@ -207,12 +226,14 @@ class AIActionsService(AsyncResourceService[AIAction]):
             raise SuperdeskApiError.badRequestError(
                 gettext("AI action '{name}' is not active").format(name=action.name)
             )
-        if action.action_type not in SUPPORTED_ACTION_TYPES:
-            raise unsupported_action_type(action.action_type)
-
         item = await self.get_item(payload.item_id, user_id)
         self._check_content_profile(action, item)
-        texts = self._get_input_texts(action, payload, item)
+        values = self._get_input_values(action, payload, item)
+
+        if action.action_type in FIELD_TO_FIELD_ACTION_TYPES:
+            prepared = await self._prepare_fields_run(action, payload, item, values)
+        else:
+            prepared = await self._prepare_suggestions_run(action, payload, item, values)
 
         provider = await self._get_provider(action)
         model = action.model or provider.default_model
@@ -221,26 +242,12 @@ class AIActionsService(AsyncResourceService[AIAction]):
                 gettext("AI action '{name}' has no model and its provider has no default one").format(name=action.name)
             )
 
-        language = payload.language or item.get("language")
-        max_characters = await self._get_max_characters(action, item)
         request = CompletionRequest(
             model=model,
-            messages=[
-                CompletionMessage(
-                    role="system",
-                    content=render_system_prompt(
-                        action.action_type,
-                        output_field=action.output_field,
-                        count=action.parameters.suggestions_count,
-                        max_characters=max_characters,
-                        language=language,
-                        extra_instructions=action.parameters.extra_instructions,
-                    ),
-                ),
-                CompletionMessage(role="user", content=render_user_message(texts)),
-            ],
+            messages=prepared.messages,
             temperature=action.parameters.temperature,
-            json_mode=True,
+            json_mode=prepared.json_mode,
+            max_tokens=prepared.max_tokens,
         )
 
         record = AIRunRecord(
@@ -251,8 +258,8 @@ class AIActionsService(AsyncResourceService[AIAction]):
             model_requested=model,
             requested_at=utcnow(),
             responded_at=utcnow(),
-            input_chars=sum(len(text) for text in texts.values()),
-            language=language,
+            input_chars=prepared.input_chars,
+            language=prepared.language,
             user_id=user_id,
             desk_id=self._get_desk_id(item),
             source=payload.source,
@@ -270,25 +277,16 @@ class AIActionsService(AsyncResourceService[AIAction]):
         record.result = result
 
         try:
-            answers = self._read_suggestions(action, result)
+            answer = prepared.read(result)
         except AIProviderError as error:
             record.error_kind = error.kind
             await record_run(record)
             raise
 
-        suggestions = [
-            {
-                "text": text,
-                # An answer that is too long is reported in full rather than cut, so the client can
-                # show the editor what the provider wrote and let them shorten it
-                "over_limit": max_characters is not None and len(text) > max_characters,
-            }
-            for text in answers
-        ]
-        record.suggestions = [str(suggestion["text"]) for suggestion in suggestions]
+        record.suggestions = [str(suggestion["text"]) for suggestion in answer.get("suggestions", [])]
 
         return {
-            "suggestions": suggestions,
+            **answer,
             "event_id": await record_run(record),
             "provider": str(provider.id),
             "model": result.model,
@@ -297,6 +295,128 @@ class AIActionsService(AsyncResourceService[AIAction]):
                 "output_tokens": result.output_tokens,
             },
         }
+
+    async def _prepare_suggestions_run(
+        self, action: AIAction, payload: RunActionPayload, item: dict[str, Any], values: dict[str, str]
+    ) -> _PreparedRun:
+        texts = {name: get_text(value, content="html", lf_on_block=True).strip() for name, value in values.items()}
+        language = payload.language or item.get("language")
+        max_characters = await self._get_max_characters(action, item)
+
+        def read(result: CompletionResult) -> dict[str, Any]:
+            suggestions = [
+                {
+                    "text": text,
+                    # An answer that is too long is reported in full rather than cut, so the client can
+                    # show the editor what the provider wrote and let them shorten it
+                    "over_limit": max_characters is not None and len(text) > max_characters,
+                }
+                for text in self._read_suggestions(action, result)
+            ]
+
+            return {"suggestions": suggestions}
+
+        return _PreparedRun(
+            messages=[
+                CompletionMessage(
+                    role="system",
+                    content=render_system_prompt(
+                        action.action_type,
+                        output_field=action.output_field,
+                        count=action.parameters.suggestions_count,
+                        max_characters=max_characters,
+                        language=language,
+                        extra_instructions=action.parameters.extra_instructions,
+                    ),
+                ),
+                CompletionMessage(role="user", content=render_user_message(texts)),
+            ],
+            input_chars=sum(len(text) for text in texts.values()),
+            language=language,
+            json_mode=True,
+            max_tokens=None,
+            read=read,
+        )
+
+    async def _prepare_fields_run(
+        self, action: AIAction, payload: RunActionPayload, item: dict[str, Any], values: dict[str, str]
+    ) -> _PreparedRun:
+        is_translation = action.action_type == AIActionType.TRANSLATION
+
+        if is_translation:
+            language = payload.language
+            language_name: str | None = await self._get_language_name(language)
+        else:
+            language = language_name = payload.language or item.get("language")
+
+        try:
+            request = FieldsRequest(values, translate_captions=is_translation)
+        except UnreadableHTMLError:
+            raise SuperdeskApiError.badRequestError(gettext("The item has HTML that could not be read"))
+        limits = await self._get_field_limits(action, item, list(values))
+        # A translation is not asked to fit, a long field is only flagged
+        asked_limits = None if is_translation else {name: limit for name, limit in limits.items() if limit is not None}
+
+        def read(result: CompletionResult) -> dict[str, Any]:
+            if result.finish_reason == "length":
+                raise AIAnswerError(
+                    gettext(
+                        "The AI provider could not finish its answer because the article is too long for the "
+                        "model. Nothing was changed."
+                    )
+                )
+
+            answer = request.read_answer(result.content)
+            body: dict[str, Any] = {
+                "fields": {
+                    name: {
+                        "text": answered.text,
+                        "over_limit": (limit := limits[name]) is not None and answered.length > limit,
+                    }
+                    for name, answered in answer.fields.items()
+                }
+            }
+            if answer.associations:
+                body["associations"] = answer.associations
+
+            return body
+
+        return _PreparedRun(
+            messages=[
+                CompletionMessage(
+                    role="system",
+                    content=render_fields_system_prompt(
+                        action.action_type,
+                        language=language_name,
+                        limits=asked_limits,
+                        extra_instructions=action.parameters.extra_instructions,
+                    ),
+                ),
+                CompletionMessage(role="user", content=render_fields_user_message(request.sections)),
+            ],
+            input_chars=request.input_chars,
+            language=language,
+            json_mode=False,
+            max_tokens=request.max_tokens,
+            read=read,
+        )
+
+    async def _get_language_name(self, language: str | None) -> str:
+        """Name of the target language in the ``languages`` vocabulary
+
+        :raises SuperdeskApiError: If there is no language, or it is not in the vocabulary
+        """
+
+        if not language:
+            raise SuperdeskApiError.badRequestError(gettext("A translation needs the language to translate into"))
+
+        for candidate in await get_languages():
+            if str(candidate.qcode) == language:
+                return candidate.name
+
+        raise SuperdeskApiError.badRequestError(
+            gettext("'{language}' is not one of the languages of the system").format(language=language)
+        )
 
     def _read_suggestions(self, action: AIAction, result: CompletionResult) -> list[str]:
         """Read the answers out of a completion
@@ -311,11 +431,7 @@ class AIActionsService(AsyncResourceService[AIAction]):
                 gettext("The AI provider answered with an empty completion"),
             )
 
-        return parse_suggestions(
-            result.content,
-            action.parameters.suggestions_count,
-            plain_text=action.action_type in PLAIN_TEXT_ACTION_TYPES,
-        )
+        return parse_suggestions(result.content, action.parameters.suggestions_count)
 
     async def _get_max_characters(self, action: AIAction, item: dict[str, Any]) -> int | None:
         """How long an answer may be, from the action or from the content profile of the item
@@ -327,19 +443,38 @@ class AIActionsService(AsyncResourceService[AIAction]):
         if action.parameters.max_characters is not None:
             return action.parameters.max_characters
 
+        return (await self._get_schema_lengths(item, [action.output_field]))[action.output_field]
+
+    async def _get_field_limits(
+        self, action: AIAction, item: dict[str, Any], names: list[str]
+    ) -> dict[str, int | None]:
+        """``maxlength`` of each field in the content profile, ``max_characters`` overriding the body's"""
+
+        limits = await self._get_schema_lengths(item, names)
+
+        if BODY_FIELD in limits and action.parameters.max_characters is not None:
+            limits[BODY_FIELD] = action.parameters.max_characters
+
+        return limits
+
+    async def _get_schema_lengths(self, item: dict[str, Any], names: list[str]) -> dict[str, int | None]:
         try:
             schema = await ContentTypesService().get_schema(item)
         except Exception:
             # Broad on purpose: the length is an enrichment, so nothing about reading the profile,
             # from an item that has none to an unreachable database, should fail the run.
             logger.exception("Failed to read the content profile of an item an AI action was run against")
-            return None
+            schema = None
 
-        # A field with no maxlength, or one carrying something other than a number, means no limit
-        try:
-            return int((schema or {})[action.output_field]["maxlength"])
-        except (KeyError, TypeError, ValueError):
-            return None
+        lengths: dict[str, int | None] = {}
+        for name in names:
+            # A field with no maxlength, or one carrying something other than a number, means no limit
+            try:
+                lengths[name] = int((schema or {})[name]["maxlength"])
+            except (KeyError, TypeError, ValueError):
+                lengths[name] = None
+
+        return lengths
 
     async def get_item(self, item_id: str, user_id: str | None) -> dict[str, Any]:
         """Load the item as stored, without validating it against the archive model.
@@ -441,35 +576,59 @@ class AIActionsService(AsyncResourceService[AIAction]):
                 )
             )
 
-    def _get_input_texts(self, action: AIAction, payload: RunActionPayload, item: dict[str, Any]) -> dict[str, str]:
-        """Collect the text of every input field, preferring what the client sent over the item
+    def _get_run_field_names(self, action: AIAction, payload: RunActionPayload) -> list[str]:
+        """Names of the input fields to run, in the order the action lists them
 
-        Built-in fields are read from the top level of the item, custom fields from ``extra``.
+        :raises SuperdeskApiError: If the payload asks for a field the action does not read
         """
 
+        if payload.refresh_fields is None:
+            return action.input_fields
+
+        if action.action_type not in FIELD_TO_FIELD_ACTION_TYPES:
+            # A suggestion or a summary is one answer built from all its input fields together
+            raise SuperdeskApiError.badRequestError(
+                gettext("Only a rewrite or a translation can be run again for some of its fields")
+            )
+
+        unknown = [name for name in payload.refresh_fields if name not in action.input_fields]
+        if unknown:
+            raise SuperdeskApiError.badRequestError(
+                gettext("The action does not read these fields: {fields}").format(fields=", ".join(unknown))
+            )
+
+        return [name for name in action.input_fields if name in payload.refresh_fields]
+
+    def _get_input_values(self, action: AIAction, payload: RunActionPayload, item: dict[str, Any]) -> dict[str, str]:
+        """Value of every input field to run that has text, the client's over the item's
+
+        Built-in fields are read from the top level of the item, custom fields from ``extra``. For a
+        translation, the alt text of an image or a video counts as text.
+
+        :raises SuperdeskApiError: If none of the fields has text
+        """
+
+        names = self._get_run_field_names(action, payload)
         provided = payload.fields or {}
         extra = item.get("extra")
         extra = extra if isinstance(extra, dict) else {}
-        texts: dict[str, str] = {}
+        is_translation = action.action_type == AIActionType.TRANSLATION
+        values: dict[str, str] = {}
 
-        for name in action.input_fields:
+        for name in names:
             stored = item.get(name) if name in BUILT_IN_TEXT_FIELDS else extra.get(name)
             value = provided.get(name, stored)
             if not isinstance(value, str):
                 continue
+            if get_text(value, content="html", lf_on_block=True).strip() or (is_translation and has_alt_text(value)):
+                values[name] = value
 
-            text = get_text(value, content="html", lf_on_block=True).strip()
-            if text:
-                texts[name] = text
-
-        if not texts:
+        if not values:
             raise SuperdeskApiError.badRequestError(
-                gettext("The item has no text in the fields the action reads: {fields}").format(
-                    fields=", ".join(action.input_fields)
-                )
+                gettext("The item has no text in the fields the action reads: {fields}").format(fields=", ".join(names))
             )
 
-        return texts
+        return values
 
     async def _get_provider(self, action: AIAction) -> AIProvider:
         provider = await AIProvidersService().find_by_id(action.provider)

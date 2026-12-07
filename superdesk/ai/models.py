@@ -79,9 +79,12 @@ class AIActionType(str, enum.Enum):
 #: article, so storing its answers would make the log a second copy of the content.
 SHORT_OUTPUT_ACTION_TYPES = frozenset({AIActionType.SUGGESTION, AIActionType.SUMMARY})
 
+#: Action types that write each input field back to itself, answering with one text per field
+FIELD_TO_FIELD_ACTION_TYPES = frozenset({AIActionType.REWRITE, AIActionType.TRANSLATION})
+
 #: Action types that answer with a single text by definition, so ``suggestions_count`` is forced to 1
 #: on them and a form has no use for it
-SINGLE_ANSWER_ACTION_TYPES = frozenset({AIActionType.SUMMARY})
+SINGLE_ANSWER_ACTION_TYPES = frozenset({AIActionType.SUMMARY}) | FIELD_TO_FIELD_ACTION_TYPES
 
 
 class AIUserAction(str, enum.Enum):
@@ -91,6 +94,8 @@ class AIUserAction(str, enum.Enum):
 
     APPLY = "apply"
     COPY = "copy"
+    CREATE_ARTICLE = "create_article"
+    CREATE_UPDATE = "create_update"
 
 
 #: Top-level item fields an action may read from or write to, besides the custom text fields.
@@ -149,7 +154,8 @@ class AIAction(ResourceModelWithObjectId):
     input_fields: Annotated[list[str], validate_minlength(1)]
 
     #: Name of the item field the suggestions are written back to by the client, one of
-    #: ``BUILT_IN_TEXT_FIELDS`` or the ID of a custom text field
+    #: ``BUILT_IN_TEXT_FIELDS`` or the ID of a custom text field. Still required but ignored by
+    #: ``FIELD_TO_FIELD_ACTION_TYPES``, which write each input field back to itself.
     output_field: Annotated[str, validate_not_empty()]
 
     #: Content profiles the action is offered for, an empty list means every profile
@@ -241,7 +247,11 @@ class RunActionPayload(BaseModel):
     #: The editor the run is started from usually holds changes that were never saved.
     fields: dict[str, str] | None = None
 
-    #: Language to answer in, falls back to the language of the item
+    #: Input fields to run again, for a rewrite or a translation. All of them when left out.
+    refresh_fields: Annotated[list[str], validate_minlength(1)] | None = None
+
+    #: Language to answer in, falls back to the language of the item. Required by a translation, as a
+    #: ``languages`` vocabulary ``qcode``.
     language: str | None = None
 
     #: Where the run was started from, kept on the event the run writes

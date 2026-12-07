@@ -59,6 +59,15 @@ class AIProviderError(Exception):
         self.status_code = status_code
 
 
+class AIAnswerError(AIProviderError):
+    """The provider answered with something unusable. The message is written for an editor and
+    reaches the client as it is.
+    """
+
+    def __init__(self, message: str) -> None:
+        super().__init__(AIErrorKind.INVALID_RESPONSE, message)
+
+
 def to_api_error(error: AIProviderError, for_administrator: bool = False) -> AIApiError:
     """Convert a provider failure into the HTTP error to answer the client with
 
@@ -85,7 +94,11 @@ def to_api_error(error: AIProviderError, for_administrator: bool = False) -> AIA
         message = gettext("The AI service is not set up correctly. Ask an administrator to check it.")
     elif error.kind == AIErrorKind.INVALID_RESPONSE:
         status_code = 502
-        message = gettext("The AI service answered with something that could not be read. Try again.")
+        message = (
+            error.message
+            if isinstance(error, AIAnswerError)
+            else gettext("The AI service answered with something that could not be read. Try again.")
+        )
     else:
         status_code = 502
         message = gettext("The AI service could not be reached. Try again later.")

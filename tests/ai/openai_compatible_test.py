@@ -81,6 +81,24 @@ class OpenAICompatibleClientTestCase(TestCase):
         self.assertEqual(result.output_tokens, 7)
         self.assertEqual(result.raw_usage, {"prompt_tokens": 42, "completion_tokens": 7})
 
+    async def test_complete_returns_why_the_provider_stopped_writing(self):
+        choice = {**COMPLETION_PAYLOAD["choices"][0], "finish_reason": "length"}
+        self.http_mock.post(COMPLETIONS_URL, payload={**COMPLETION_PAYLOAD, "choices": [choice]})
+
+        result = await self.client.complete(completion_request())
+
+        self.assertEqual(result.finish_reason, "length")
+
+    async def test_complete_has_no_finish_reason_when_the_provider_gives_none_or_one_that_is_not_text(self):
+        for finish_reason in (None, 3, ["stop"]):
+            with self.subTest(finish_reason=finish_reason):
+                choice = {**COMPLETION_PAYLOAD["choices"][0], "finish_reason": finish_reason}
+                self.http_mock.post(COMPLETIONS_URL, payload={**COMPLETION_PAYLOAD, "choices": [choice]})
+
+                result = await self.client.complete(completion_request())
+
+                self.assertIsNone(result.finish_reason)
+
     async def test_complete_sends_the_api_key_as_a_bearer_token(self):
         requests = self._capture_requests(COMPLETIONS_URL, "POST", payload=COMPLETION_PAYLOAD)
 
