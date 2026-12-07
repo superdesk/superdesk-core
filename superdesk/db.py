@@ -6,6 +6,13 @@ from superdesk.cache import cache
 
 __all__ = ["_clean_es", "drop_mongo", "clean_dbs"]
 
+MONGO_DATABASES = (
+    ("MONGO", "MONGO_DBNAME"),
+    ("ARCHIVED", "ARCHIVED_DBNAME"),
+    ("LEGAL_ARCHIVE", "LEGAL_ARCHIVE_DBNAME"),
+    ("CONTENTAPI_MONGO", "CONTENTAPI_MONGO_DBNAME"),
+)
+
 
 async def _clean_es(app):
     async with app.app_context():
@@ -13,19 +20,36 @@ async def _clean_es(app):
 
 
 async def drop_mongo(app):
-    pairs = (
-        ("MONGO", "MONGO_DBNAME"),
-        ("ARCHIVED", "ARCHIVED_DBNAME"),
-        ("LEGAL_ARCHIVE", "LEGAL_ARCHIVE_DBNAME"),
-        ("CONTENTAPI_MONGO", "CONTENTAPI_MONGO_DBNAME"),
-    )
     async with app.app_context():
-        for prefix, name in pairs:
+        for prefix, name in MONGO_DATABASES:
             if not app.config.get(name):
                 continue
             dbname = app.config[name]
             dbconn = app.data.mongo.pymongo(prefix=prefix).cx
             dbconn.drop_database(dbname)
+
+
+def _clear_mongo_database(database, cleared_databases: set[tuple[int, str]]) -> None:
+    database_key = (id(database.client), database.name)
+    if database_key in cleared_databases:
+        return
+
+    cleared_databases.add(database_key)
+    for collection_info in database.list_collections():
+        collection_name = collection_info["name"]
+        if collection_info.get("type") == "view" or collection_name.startswith("system."):
+            continue
+        database[collection_name].delete_many({})
+
+
+async def clear_mongo(app, cleared_databases: set[tuple[int, str]]) -> None:
+    async with app.app_context():
+        for prefix, name in MONGO_DATABASES:
+            if not app.config.get(name):
+                continue
+            dbname = app.config[name]
+            dbconn = app.data.mongo.pymongo(prefix=prefix).cx
+            _clear_mongo_database(dbconn[dbname], cleared_databases)
 
 
 async def clean_dbs(app=None, async_app: SuperdeskAsyncApp | None = None, force=False, init_indexes: bool = False):
@@ -54,6 +78,7 @@ async def clean_dbs(app=None, async_app: SuperdeskAsyncApp | None = None, force=
 
     else:
         resources_processed: set[str] = set()
+        cleared_mongo_databases: set[tuple[int, str]] = set()
 
         if app:
             es = app.data.elastic
@@ -83,7 +108,7 @@ async def clean_dbs(app=None, async_app: SuperdeskAsyncApp | None = None, force=
                 # some resources to not be wiped before running tests
                 # resources_processed.add(resource)
 
-            await drop_mongo(app)
+            await clear_mongo(app, cleared_mongo_databases)
 
         if async_app:
             for resource_config in async_app.resources.get_all_configs():
@@ -91,7 +116,7 @@ async def clean_dbs(app=None, async_app: SuperdeskAsyncApp | None = None, force=
                     continue
 
                 mongo_client, mongo_db = async_app.mongo.get_client(resource_config.name)
-                mongo_client.drop_database(mongo_db)
+                _clear_mongo_database(mongo_db, cleared_mongo_databases)
 
                 if not resource_config.elastic:
                     continue
@@ -107,11 +132,6 @@ async def clean_dbs(app=None, async_app: SuperdeskAsyncApp | None = None, force=
                 except elasticsearch.exceptions.NotFoundError:
                     print(f"ES Index not found for {resource_config.name}")
                     pass
-
-        if app:
-            app.init_indexes()
-        elif async_app:
-            async_app.mongo.create_indexes_for_all_resources()
 
     if app and getattr(cache, "app", None):
         cache.clean()

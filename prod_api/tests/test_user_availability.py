@@ -98,16 +98,10 @@ async def test_service_get_by_day(superdesk_app, prodapi_app_with_data):
             [{"_id": user["_id"], "enabled": True}],
         )
 
-        # Insert a user availability entry
+        # The fixture already contains an entry for May 16.
         superdesk_app.data.insert(
             "user_availability",
             [
-                {
-                    "user": user["_id"],
-                    "date": "2023-05-16",
-                    "status": "partial",
-                    "working_hours": [{"start_time": "12:00", "end_time": "17:00"}],
-                },
                 {
                     "user": user["_id"],
                     "date": "2023-05-17",
