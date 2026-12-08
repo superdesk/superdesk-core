@@ -398,6 +398,76 @@ class ArchiveTestCase(TestCase):
         self.assertEqual(to_epoch_ms(first_publish_at), published["lifecycle_timing"]["lifecycle_started_ms"])
         self.assertEqual(0, published["lifecycle_timing"]["lifecycle_to_first_publish_ms"])
 
+    async def test_manual_lifecycle_ignores_creation_time_on_first_publish(self):
+        await test_utils.post_items("products", fixtures.products.all_products())
+        await test_utils.post_items("subscribers", [fixtures.subscribers.sub5_subscriber()])
+
+        archive_service = superdesk.get_resource_service("archive")
+        publish_service = superdesk.get_resource_service("archive_publish")
+        created_at = utcnow() - timedelta(hours=1)
+        item = {
+            "_id": "foo-manual-created",
+            "guid": "foo-manual-created",
+            "unique_name": "foo-manual-created",
+            "type": "text",
+            "state": CONTENT_STATE.SUBMITTED,
+            "_current_version": 1,
+            "headline": "foo-manual-created",
+            "lifecycle_timing": {
+                "lifecycle_started_at": created_at,
+                "lifecycle_started_ms": to_epoch_ms(created_at),
+            },
+        }
+
+        await archive_service.create_async([item])
+
+        first_publish_at = utcnow() + timedelta(seconds=30)
+        with mock.patch.object(publish, "utcnow", lambda **kwargs: first_publish_at):
+            await publish_service.patch_async("foo-manual-created", {"body_html": "manual"})
+
+        published = self.app.data.find_one("archive", req=None, _id="foo-manual-created")
+        lifecycle_timing = published["lifecycle_timing"]
+        self.assertEqual(first_publish_at, lifecycle_timing["lifecycle_started_at"])
+        self.assertEqual(to_epoch_ms(first_publish_at), lifecycle_timing["lifecycle_started_ms"])
+        self.assertEqual(0, lifecycle_timing["lifecycle_to_first_publish_ms"])
+
+    async def test_scheduled_manual_lifecycle_starts_at_schedule_time(self):
+        await test_utils.post_items("products", fixtures.products.all_products())
+        await test_utils.post_items("subscribers", [fixtures.subscribers.sub5_subscriber()])
+
+        archive_service = superdesk.get_resource_service("archive")
+        publish_service = superdesk.get_resource_service("archive_publish")
+        created_at = utcnow() - timedelta(hours=1)
+        item = {
+            "_id": "foo-manual-scheduled",
+            "guid": "foo-manual-scheduled",
+            "unique_name": "foo-manual-scheduled",
+            "type": "text",
+            "state": CONTENT_STATE.SUBMITTED,
+            "_current_version": 1,
+            "headline": "foo-manual-scheduled",
+            "lifecycle_timing": {
+                "lifecycle_started_at": created_at,
+                "lifecycle_started_ms": to_epoch_ms(created_at),
+            },
+        }
+        await archive_service.create_async([item])
+
+        schedule_at = utcnow() + timedelta(hours=2)
+        updates = {
+            PUBLISH_SCHEDULE: schedule_at,
+            SCHEDULE_SETTINGS: {"utc_publish_schedule": schedule_at},
+        }
+        await publish_service.patch_async("foo-manual-scheduled", updates)
+
+        published = self.app.data.find_one("archive", req=None, _id="foo-manual-scheduled")
+        lifecycle_timing = published["lifecycle_timing"]
+        self.assertEqual(schedule_at, published["firstpublished"])
+        self.assertEqual(schedule_at, lifecycle_timing["first_published_at"])
+        self.assertEqual(schedule_at, lifecycle_timing["lifecycle_started_at"])
+        self.assertEqual(to_epoch_ms(schedule_at), lifecycle_timing["lifecycle_started_ms"])
+        self.assertEqual(0, lifecycle_timing["lifecycle_to_first_publish_ms"])
+
     async def test_correction_resets_lifecycle_started_at_to_action_time(self):
         await test_utils.post_items("products", fixtures.products.all_products())
         await test_utils.post_items("subscribers", [fixtures.subscribers.sub5_subscriber()])
