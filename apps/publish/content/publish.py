@@ -122,7 +122,11 @@ class ArchivePublishService(BasePublishService):
         lifecycle_timing["first_published_at"] = first_pub_dt
         lifecycle_timing["first_published_ms"] = to_epoch_ms(first_pub_dt)
 
-        if not lifecycle_timing.get("lifecycle_started_at"):
+        if not lifecycle_timing.get("ingest_finished_at"):
+            # Manually created drafts start their lifecycle when publishing begins.
+            lifecycle_timing["lifecycle_started_at"] = lifecycle_timing["first_published_at"]
+            lifecycle_timing["lifecycle_started_ms"] = lifecycle_timing["first_published_ms"]
+        elif not lifecycle_timing.get("lifecycle_started_at"):
             lifecycle_timing["lifecycle_started_at"] = lifecycle_timing["first_published_at"]
         if not isinstance(lifecycle_timing.get("lifecycle_started_ms"), int):
             lifecycle_timing["lifecycle_started_ms"] = to_epoch_ms(lifecycle_timing["lifecycle_started_at"])
