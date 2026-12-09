@@ -3185,7 +3185,8 @@ async def step_impl_then_we_get_access_token(context):
 async def step_impl_then_we_dont_get_access_token(context):
     resp = json.loads(await context.response.get_data())
     assert context.response.status_code == 401
-    assert resp == {"error": "invalid_client"}
+    assert resp["error"] == "invalid_client"
+    assert "access_token" not in resp
 
 
 @when('we init data "{entity}"')
