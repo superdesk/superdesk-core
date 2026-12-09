@@ -84,16 +84,12 @@ class ElasticFactoryTestCase(AsyncTestCase):
         query = {}
         response = self.app.elastic.search(["users_async", "users_b"], query)
         self.assertEqual(response["hits"]["total"]["value"], 2)
-        self.assertCountEqual(
-            [hit["_id"] for hit in response["hits"]["hits"]], [user_a["_id"], user_b["_id"]]
-        )
+        self.assertCountEqual([hit["_id"] for hit in response["hits"]["hits"]], [user_a["_id"], user_b["_id"]])
 
         query = {"query": {"bool": {"must": [{"terms": {"_id": [user_a["_id"], user_b["_id"]]}}]}}}
         response = self.app.elastic.search(["users_async", "users_b"], query)
         self.assertEqual(response["hits"]["total"]["value"], 2)
-        self.assertCountEqual(
-            [hit["_id"] for hit in response["hits"]["hits"]], [user_a["_id"], user_b["_id"]]
-        )
+        self.assertCountEqual([hit["_id"] for hit in response["hits"]["hits"]], [user_a["_id"], user_b["_id"]])
 
         query = {"query": {"bool": {"must": [{"term": {"_id": user_a["_id"]}}]}}}
         response = self.app.elastic.search(["users_async", "users_b"], query)
