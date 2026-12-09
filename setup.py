@@ -53,7 +53,7 @@ install_requires = [
     "reportlab>=3.6.11,<5.1",
     "pyjwt>=2.4.0,<2.16",
     "pymemcache>=4.0,<4.1",
-    "xmlsec>=1.3.13,<1.3.15",
+    "xmlsec>=1.3.13,<1.3.19",
     # Async libraries
     "motor>=3.4.0,<4.0",
     # There's a breaking change in 2.13 that's affecting our usage, so pinning to 2.12
