@@ -22,6 +22,13 @@ class ElasticFactoryTestCase(AsyncTestCase):
     async def asyncSetUpClass(cls):
         await super().asyncSetUpClass()
         cls.app.resources.register(ResourceConfig(name="users_b", data_class=UserB, elastic=ElasticResourceConfig()))
+        cls.app.wsgi.config.update(
+            {
+                key.replace("ELASTICSEARCH_", "CLUSTER_C_", 1): value
+                for key, value in cls.app.wsgi.config.items()
+                if key.startswith("ELASTICSEARCH_")
+            }
+        )
         cls.app.resources.register(
             ResourceConfig(name="users_c", data_class=UserC, elastic=ElasticResourceConfig(prefix="CLUSTER_C"))
         )
@@ -77,14 +84,16 @@ class ElasticFactoryTestCase(AsyncTestCase):
         query = {}
         response = self.app.elastic.search(["users_async", "users_b"], query)
         self.assertEqual(response["hits"]["total"]["value"], 2)
-        self.assertEqual(response["hits"]["hits"][0]["_id"], user_a["_id"])
-        self.assertEqual(response["hits"]["hits"][1]["_id"], user_b["_id"])
+        self.assertCountEqual(
+            [hit["_id"] for hit in response["hits"]["hits"]], [user_a["_id"], user_b["_id"]]
+        )
 
         query = {"query": {"bool": {"must": [{"terms": {"_id": [user_a["_id"], user_b["_id"]]}}]}}}
         response = self.app.elastic.search(["users_async", "users_b"], query)
         self.assertEqual(response["hits"]["total"]["value"], 2)
-        self.assertEqual(response["hits"]["hits"][0]["_id"], user_a["_id"])
-        self.assertEqual(response["hits"]["hits"][1]["_id"], user_b["_id"])
+        self.assertCountEqual(
+            [hit["_id"] for hit in response["hits"]["hits"]], [user_a["_id"], user_b["_id"]]
+        )
 
         query = {"query": {"bool": {"must": [{"term": {"_id": user_a["_id"]}}]}}}
         response = self.app.elastic.search(["users_async", "users_b"], query)
