@@ -14,6 +14,8 @@ import uuid
 import lxml.etree
 import pathlib
 
+from draftjs_exporter.dom import DOM
+
 import superdesk.editor_utils as editor_utils
 from superdesk.editor_utils import Editor3Content
 from superdesk.tests import TestCase
@@ -1342,7 +1344,7 @@ class Editor3TestCase(TestCase):
         }
 
         expected = (
-            "<p>The <b>name of Highlaws </b><b><u>comes</u></b><b> from </b><b><i>the</i></b><b> Old English</b> hēah-h"
+            "<p>The <b>name of Highlaws <u>comes</u> from <i>the</i> Old English</b> hēah-h"
             'lāw, meaning "high mounds". In the past, variant spellings included Heelawes, Hielawes, Highlows, Hielows,'
             " and Hylaws.</p>"
         )
@@ -1377,9 +1379,9 @@ class Editor3TestCase(TestCase):
         }
 
         expected = (
-            "<p><b>The </b><b><i>name of Highlaws comes </i></b><b><i><u>from the Old English hēah-hlāw, meaning</u></i"
+            "<p><b>The <i>name of Highlaws comes <u>from the Old English hēah-hlāw, meaning</u></i"
             '></b><i><u> "high mounds". In the past</u></i><u>, variant spellings included Heelawes, Hielawes, Highlows'
-            ", Hielows, and </u><sup><u>Hyla</u></sup><sup>w</sup>s.</p>"
+            ", Hielows, and </u><sup><u>Hyla</u>w</sup>s.</p>"
         )
 
         item = self.build_item(draftjs_data)
@@ -2071,10 +2073,11 @@ class Editor3TestCase(TestCase):
             "children": "",
         }
 
-        expected = "<table><tbody><tr><td><p>US dollar (USD)</p></td><td/><td><p>(9,6381)</p></td></tr><tr><td><p>Euro (EUR)</p></td><td/><td><p>(10,2704)</p></td></tr><tr><td><p>Sveitsiske franc (CHF)</p></td><td/><td><p>(1000,1363)</p></td></tr></tbody></table>"
+        expected = "<table><tbody><tr><td><p>US dollar (USD)</p></td><td></td><td><p>(9,6381)</p></td></tr><tr><td><p>Euro (EUR)</p></td><td></td><td><p>(10,2704)</p></td></tr><tr><td><p>Sveitsiske franc (CHF)</p></td><td></td><td><p>(1000,1363)</p></td></tr></tbody></table>"
         item_editor3 = self.build_item(data)
         body_editor = Editor3Content(item_editor3)
-        item = body_editor.html_exporter.render_table(data)
+        with DOM.engine(DOM.LXML):
+            item = body_editor.html_exporter.render_table(data)
         self.assertEqual(expected, lxml.etree.tostring(item, encoding="unicode"))
 
     def test_export_image(self):
