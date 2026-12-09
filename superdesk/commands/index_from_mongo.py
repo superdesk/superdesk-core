@@ -9,16 +9,17 @@
 # at https://www.sourcefabric.org/superdesk/license
 
 import time
+from datetime import datetime
 
 import click
 import pymongo
+from bson.errors import InvalidId
 from bson.objectid import ObjectId
 from flask import current_app as app
-from datetime import datetime
 
+from superdesk.core import get_current_async_app
 from superdesk.errors import BulkIndexError
 from superdesk.resource_fields import ID_FIELD
-from superdesk.core import get_current_async_app
 
 from .async_cli import cli
 
@@ -36,6 +37,9 @@ async def cli_index_from_mongo(collection_name, all_collections, page_size, last
     This will use the default APP mongo DB to read the data and the default Elastic APP index.
 
     Use ``-f all`` to index all collections.
+
+    Collections may contain both string and ObjectId IDs. When resuming with
+    ``--last-id``, use ``--string-id`` if the supplied ID must remain a string.
 
     Example:
     ::
@@ -114,7 +118,7 @@ class IndexFromMongo:
         :param mongo_collection_name: Name of the collection to get the items
         :param page_size: Size of every list in each iteration
         :param last_id: Last processed document ID for pagination
-        :param string_id: Whether to treat IDs as strings
+        :param string_id: Whether to treat the supplied last_id as a string
         :param date: Start date to filter documents (ISO format string)
         :return: list of items
         """
@@ -142,17 +146,19 @@ class IndexFromMongo:
                 print("Warning: Could not parse date '{}': {}".format(date, e))
                 raise
 
+        if last_id is not None and not string_id:
+            try:
+                last_id = ObjectId(last_id)
+            except (InvalidId, TypeError):
+                pass
+
         while True:
             # Build filter for this iteration
             filter_conditions = []
 
-            if last_id:
-                if not string_id:
-                    try:
-                        last_id = ObjectId(last_id)
-                    except Exception:
-                        pass
-                filter_conditions.append({ID_FIELD: {"$gt": last_id}})
+            if last_id is not None:
+                # Unlike query $gt, $expr compares across BSON types in sort order.
+                filter_conditions.append({"$expr": {"$gt": [f"${ID_FIELD}", {"$literal": last_id}]}})
 
             if date_filter:
                 filter_conditions.append(date_filter)
