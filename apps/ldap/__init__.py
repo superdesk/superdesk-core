@@ -15,6 +15,7 @@ from apps.auth import AuthResource
 from .ldap import ADAuthService, ADAuth, ImportUserProfileResource, ImportUserProfileService  # noqa
 from .commands import ImportUserProfileFromADCommand  # noqa
 from .users_service import ADUsersService, UsersResource, is_admin  # NOQA
+from superdesk.users.user_metrics import UserMetricsResource, user_metrics_service  # noqa
 
 
 def init_app(app) -> None:
@@ -37,3 +38,5 @@ def init_app(app) -> None:
     endpoint_name = ImportUserProfileResource.url
     service = ImportUserProfileService(endpoint_name, backend=superdesk.get_backend())
     ImportUserProfileResource(endpoint_name, app=app, service=service)
+
+    UserMetricsResource(user_metrics_service.datasource, app=app, service=user_metrics_service)
