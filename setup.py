@@ -22,7 +22,7 @@ install_requires = [
     "pyexiv2>=2.12.0,<2.16; sys_platform == 'linux'",
     "bcrypt>=3.1.1,<5.1",
     "blinker>=1.3,<1.10",
-    "celery[redis]>=5.6.2,<5.7",
+    "celery[redis]>=5.6.2,<5.8",
     "cerberus>=1.3.2,<1.4",
     "feedparser>=6.0.8,<6.1",
     "hachoir<=3.3.0",
