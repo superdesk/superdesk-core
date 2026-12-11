@@ -53,7 +53,6 @@ install_requires = [
     "reportlab>=3.6.11,<5.1",
     "pyjwt>=2.4.0,<2.16",
     "pymemcache>=4.0,<4.1",
-    "xmlsec>=1.3.18,<1.3.19",
     # Async libraries
     "motor>=3.4.0,<4.0",
     # There's a breaking change in 2.13 that's affecting our usage, so pinning to 2.12
@@ -75,6 +74,8 @@ install_requires = [
 
 extras_require = {
     "exiv2": ["pyexiv2>=2.12.0,<2.16"],
+    # xmlsec wheels bundle libxml2; keep this compatible with core lxml (6.1.3+).
+    "saml": ["python3-saml>=1.16.0,<1.17.0", "xmlsec>=1.3.18,<1.3.19"],
 }
 
 package_data = {
