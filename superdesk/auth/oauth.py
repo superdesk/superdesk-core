@@ -41,7 +41,6 @@ from superdesk.errors import SuperdeskApiError
 
 from superdesk.auth import auth_user, AUTHORIZED_TEMPLATE, ERROR_TEMPLATE
 
-
 logger = logging.getLogger(__name__)
 
 bp = superdesk.Blueprint("oauth", __name__)
@@ -163,7 +162,7 @@ def configure_google(app, extra_scopes: Optional[List[str]] = None, refresh: boo
         token = oauth.google.authorize_access_token()
         if not token:
             return render_template(AUTHORIZED_TEMPLATE, data={}) if token_id else auth_user()
-        user = oauth.google.parse_id_token(token)
+        user = oauth.google.parse_id_token(token, nonce=None)
         if token_id:
             # token_id is used to link token with provider, we need to store the token
             # in this case, to be able to use it and refresh later without user interaction
