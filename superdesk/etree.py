@@ -134,7 +134,8 @@ def parse_html(html, content="xml", lf_on_block=False, space_on_elements=False, 
 
             append_text(root.text)
             for elt in root:
-                append_text(elt.text)
+                if isinstance(elt.tag, str):
+                    append_text(elt.text)
                 div.extend(elt)
                 append_text(elt.tail)
             root = div
