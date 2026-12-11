@@ -94,7 +94,7 @@ def parse_html(html, content="xml", lf_on_block=False, space_on_elements=False, 
     recovery is used in case of bad markup
     :param str html: HTML markup
     :param str content: use 'xml' for XHTML or non html XML, and 'html' for HTML or if you are unsure
-    :param bool lf_on_block: if True, add a line feed on block elements' tail
+    :param bool lf_on_block: if True, separate block elements with line feeds
     :param bool space_on_elements: if True, add a space on each element's tail
         mainly used to count words with non HTML markup
     :param str space: space string which is used when `space_on_elements` is enabled
@@ -111,26 +111,47 @@ def parse_html(html, content="xml", lf_on_block=False, space_on_elements=False, 
         parser = etree.XMLParser(recover=True, remove_blank_text=True, resolve_entities=False)
         root = etree.fromstring("<div>" + html + "</div>", parser)
     elif content == "html":
+        # HTMLParser otherwise normalizes carriage returns to line feeds.
+        html = html.replace("\r", "&#13;")
         parser = etree.HTMLParser(recover=True, remove_blank_text=True)
         root = etree.fromstring(html, parser)
         if root is None:
             root = etree.Element("div")
         else:
             div = etree.Element("div")
+
             # we unwrap elements in <head> and <body>
             # <script> can be used in embed, and the parser will move them to <head>
             # so we need both <head> and <body>
+            def append_text(text):
+                if not text:
+                    return
+                if len(div):
+                    last_child = div[-1]
+                    last_child.tail = (last_child.tail or "") + text
+                else:
+                    div.text = (div.text or "") + text
+
+            append_text(root.text)
             for elt in root:
+                if isinstance(elt.tag, str):
+                    append_text(elt.text)
                 div.extend(elt)
+                append_text(elt.tail)
             root = div
     else:
         raise ValueError("invalid content: {}".format(content))
     if lf_on_block:
         for elem in root.iterfind(".//"):
-            # append \n to the tail
             if elem.tag in BLOCK_ELEMENTS:
+                previous = elem.getprevious()
+                if previous is None:
+                    parent = elem.getparent()
+                    if parent is not None and parent.text and not parent.text.endswith("\n"):
+                        parent.text += "\n"
+                elif not (previous.tail or "").endswith("\n"):
+                    previous.tail = (previous.tail or "") + "\n"
                 elem.tail = (elem.tail or "") + "\n"
-            # prepend \n to the tail
             elif elem.tag in ("br",):
                 elem.tail = "\n" + (elem.tail or "")
     if space_on_elements:
