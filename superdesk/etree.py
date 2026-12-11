@@ -111,6 +111,8 @@ def parse_html(html, content="xml", lf_on_block=False, space_on_elements=False, 
         parser = etree.XMLParser(recover=True, remove_blank_text=True, resolve_entities=False)
         root = etree.fromstring("<div>" + html + "</div>", parser)
     elif content == "html":
+        # HTMLParser otherwise normalizes carriage returns to line feeds.
+        html = html.replace("\r", "&#13;")
         parser = etree.HTMLParser(recover=True, remove_blank_text=True)
         root = etree.fromstring(html, parser)
         if root is None:

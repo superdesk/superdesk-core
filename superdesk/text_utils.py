@@ -164,7 +164,8 @@ def sanitize_html(html, remove_tags=None, kill_tags=None, remove_attrs=None) -> 
     if kill_tags is None:
         kill_tags = ["script", "style", "head"]
 
-    root_elem = lxml_html.fromstring(html)
+    # HTMLParser otherwise normalizes carriage returns to line feeds.
+    root_elem = lxml_html.fromstring(html.replace("\r", "&#13;"))
     cleaner_options = {"add_nofollow": False, "kill_tags": kill_tags, "remove_tags": remove_tags}
     if remove_attrs is not None:
         cleaner_options["safe_attrs"] = (set(lxml_html.defs.safe_attrs) | {"style"}) - set(remove_attrs)
