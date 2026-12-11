@@ -37,7 +37,7 @@ install_requires = [
     "boto3>=1.26,<2.0",
     "websockets>=14.2,<18",
     "PyYAML>=6.0.1",
-    "lxml>=5.2.2,<6.3",
+    "lxml>=6.1.3,<6.3",
     "lxml_html_clean>=0.1.1,<0.5",
     "chardet<6.0",
     "pymongo>=4.9.1,<4.20",
@@ -53,7 +53,7 @@ install_requires = [
     "reportlab>=3.6.11,<5.1",
     "pyjwt>=2.4.0,<2.16",
     "pymemcache>=4.0,<4.1",
-    "xmlsec>=1.3.13,<1.3.19",
+    "xmlsec>=1.3.18,<1.3.19",
     # Async libraries
     "motor>=3.4.0,<4.0",
     # There's a breaking change in 2.13 that's affecting our usage, so pinning to 2.12
