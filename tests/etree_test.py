@@ -5,6 +5,13 @@ from textwrap import dedent
 
 
 class ParseHtmlTestCase(TestCase):
+    def test_preserve_text_outside_html_elements(self):
+        parsed = sd_etree.parse_html("plain text", content="html")
+        self.assertEqual(etree.tostring(parsed, encoding="unicode", method="text"), "plain text")
+
+        parsed = sd_etree.parse_html("before <strong>bold</strong> after", content="html")
+        self.assertEqual(etree.tostring(parsed, encoding="unicode", method="text"), "before bold after")
+
     def test_encode_carriage_return(self):
         text = "This is first line.\r\nThis is second line.\r\n"
         parsed = sd_etree.parse_html(text)

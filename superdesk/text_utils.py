@@ -61,7 +61,7 @@ def get_text(markup, content="xml", lf_on_block=False, space_on_elements=False, 
     if the markup can't be parsed, it will be returned unchanged
     :param str markup: string to convert to plain text
     :param str content: 'xml' or 'html', as in parse_html
-    :param bool lf_on_block: if True, add a line feed on block elements' tail
+    :param bool lf_on_block: if True, separate block elements with line feeds
     :param bool space_on_elements: if True, add a space on each element's tail
         mainly used to count words with non HTML markup
     :param str space: space string which is used when `space_on_elements` is enabled
