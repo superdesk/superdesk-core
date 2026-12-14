@@ -130,8 +130,9 @@ class EmailPublishServiceAsyncWorkerTest(TestCase):
         def fail_if_task_is_called(*args, **kwargs):
             raise AssertionError("EmailPublishService must not await the Celery send_email task directly")
 
-        with patch("superdesk.publish.transmitters.email.send_email_async", send_email_async), patch(
-            "superdesk.publish.transmitters.email.send_email", side_effect=fail_if_task_is_called, create=True
+        with (
+            patch("superdesk.publish.transmitters.email.send_email_async", send_email_async),
+            patch("superdesk.publish.transmitters.email.send_email", side_effect=fail_if_task_is_called, create=True),
         ):
             await transmitter._transmit(queue_item=queue_item, subscriber={})
 

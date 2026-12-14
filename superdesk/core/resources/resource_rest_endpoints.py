@@ -653,9 +653,9 @@ class ResourceRestEndpoints(RestEndpoints):
             _items=items,
             _meta=dict(
                 page=params.page,
-                max_results=params.max_results
-                if params.max_results is not None
-                else self.service.get_default_max_results(),
+                max_results=(
+                    params.max_results if params.max_results is not None else self.service.get_default_max_results()
+                ),
                 total=count,
             ),
         )

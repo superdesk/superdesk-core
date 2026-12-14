@@ -52,15 +52,13 @@ def get_app_config(key: str, default: Any | None = None) -> Any | None:
 
 
 @overload
-def get_config(data_type: type[CONFIG_DATA_TYPE], key: str) -> CONFIG_DATA_TYPE:
-    ...
+def get_config(data_type: type[CONFIG_DATA_TYPE], key: str) -> CONFIG_DATA_TYPE: ...
 
 
 @overload
 def get_config(
     data_type: type[CONFIG_DATA_TYPE], key: str, default: CONFIG_DEFAULT_TYPE
-) -> CONFIG_DATA_TYPE | CONFIG_DEFAULT_TYPE:
-    ...
+) -> CONFIG_DATA_TYPE | CONFIG_DEFAULT_TYPE: ...
 
 
 def get_config(

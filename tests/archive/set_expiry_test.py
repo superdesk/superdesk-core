@@ -255,9 +255,10 @@ class SetExpiryTestCase(TestCase):
             collection.update_one({"_id": item["_id"]}, {"$set": {"_updated": value}})
         collection.update_one({"_id": invalid_items[2]["_id"]}, {"$unset": {"_updated": ""}})
         valid = self.insert_item("valid")
-        with patch.object(SetExpiry, "batch_size", 2), self.assertLogs(
-            "apps.archive.set_expiry", level="ERROR"
-        ) as logs:
+        with (
+            patch.object(SetExpiry, "batch_size", 2),
+            self.assertLogs("apps.archive.set_expiry", level="ERROR") as logs,
+        ):
             with patch("builtins.print") as output:
                 self.assertEqual(1, await SetExpiry().run("Sports News", days=5, from_updated=True))
         for item in invalid_items:
