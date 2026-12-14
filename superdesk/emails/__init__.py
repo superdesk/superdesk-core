@@ -133,9 +133,7 @@ async def send_activity_emails(activity, recipients):
     notification = plaintext_filter(message)
     html_notification = html.escape(message)
     text_body = await render_template("notification.txt", notification=notification, app_name=app_name, link=link)
-    html_body = await render_template(
-        "notification.html", notification=html_notification, app_name=app_name, link=link
-    )
+    html_body = await render_template("notification.html", notification=html_notification, app_name=app_name, link=link)
     subject = await render_template("notification_subject.txt", notification=notification)
 
     await send_email.delay(
