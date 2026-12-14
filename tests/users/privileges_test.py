@@ -8,10 +8,13 @@
 # AUTHORS and LICENSE files distributed with this source code, or
 # at https://www.sourcefabric.org/superdesk/license
 
+from unittest.mock import patch
+
 from superdesk.flask import g
 from superdesk import get_backend
 from superdesk.tests import TestCase
-from superdesk.users.services import UsersService, compare_preferences
+from superdesk.users.services import DBUsersService, UsersService, compare_preferences
+from superdesk.utils import is_hashed
 
 
 class PrivilegesTestCase(TestCase):
@@ -37,6 +40,20 @@ class PrivilegesTestCase(TestCase):
         doc_old = self.service.find_one(None, _id=ids[0])
         self.service.update(ids[0], {"role": "1"}, doc_old)
         self.assertIsNotNone(self.service.find_one(req=None, role="1"))
+
+    async def test_patch_authorization_is_limited_to_self_or_user_managers(self):
+        with patch("superdesk.users.services.current_user_has_privilege", return_value=False):
+            self.assertTrue(await self.service.is_authorized(user_id="caller-id", _id="caller-id", method="PATCH"))
+            self.assertFalse(await self.service.is_authorized(user_id="caller-id", _id="other-id", method="PATCH"))
+
+        with patch("superdesk.users.services.current_user_has_privilege", return_value=True):
+            self.assertTrue(await self.service.is_authorized(user_id="caller-id", _id="other-id", method="PATCH"))
+
+    async def test_password_is_hashed_when_updated(self):
+        service = DBUsersService("users", backend=get_backend())
+        updates = {"password": "new-password"}
+        await service.on_update_async(updates, {"_id": "user-id"})
+        self.assertTrue(is_hashed(updates["password"]))
 
     def test_compare_preferences(self):
         original_preferences = {"unlock": 1, "archive": 1, "spike": 1, "unspike": 1, "ingest_move": 0}

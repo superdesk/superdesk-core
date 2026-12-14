@@ -241,7 +241,7 @@ async def add_activity(
 
 
 async def notify_and_add_activity(
-    activity_name, msg, resource=None, item=None, user_list=None, notification_name=None, **data
+    activity_name, msg, resource=None, item=None, user_list=None, notification_name=None, email_message=None, **data
 ):
     """
     Adds the activity and notify enabled and active users via email.
@@ -273,16 +273,17 @@ async def notify_and_add_activity(
 
         recipients = get_recipients(user_list, notification_name)
 
+        message = email_message if email_message is not None else msg
         if activity_name != ACTIVITY_ERROR:
             current_user = get_current_app().get_current_user_dict()
             activity = {
                 "name": activity_name,
-                "message": current_user.get("display_name") + " " + msg if current_user else msg,
+                "message": current_user.get("display_name") + " " + message if current_user else message,
                 "data": data,
                 "resource": resource,
             }
         else:
-            activity = {"name": activity_name, "message": "System " + msg, "data": data, "resource": resource}
+            activity = {"name": activity_name, "message": "System " + message, "data": data, "resource": resource}
 
         if recipients:
             await send_activity_emails(activity=activity, recipients=recipients)

@@ -179,6 +179,14 @@ class UsersService(AsyncBaseService):
         if method == "PATCH" and is_sensitive_update(updates) and not current_user_has_privilege("users"):
             return "Insufficient privileges to update role/user_type/privileges"
 
+    async def is_authorized(self, **kwargs):
+        if kwargs.get("method") != "PATCH" or current_user_has_privilege("users"):
+            return True
+
+        user_id = kwargs.get("user_id")
+        target_user_id = kwargs.get("_id")
+        return user_id is not None and target_user_id is not None and str(user_id) == str(target_user_id)
+
     async def __handle_status_changed_async(self, updates, user):
         enabled = updates.get("is_enabled", None)
         active = updates.get("is_active", None)
@@ -545,6 +553,10 @@ class DBUsersService(UsersService):
 
     async def on_update_async(self, updates, user):
         await super().on_update_async(updates, user)
+        password = updates.get("password")
+        if password and not is_hashed(password):
+            updates["password"] = get_hash(password, get_app_config("BCRYPT_GENSALT_WORK_FACTOR", 12))
+
         if updates.get("first_name") or updates.get("last_name"):
             updated_user = {
                 "first_name": user.get("first_name", ""),

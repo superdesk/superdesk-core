@@ -8,6 +8,7 @@
 # AUTHORS and LICENSE files distributed with this source code, or
 # at https://www.sourcefabric.org/superdesk/license
 
+import html
 import logging
 
 from datetime import timedelta
@@ -15,8 +16,10 @@ from superdesk.utc import utcnow
 from superdesk.core import get_current_app, get_app_config
 from superdesk.core.emails import send_email
 from superdesk.core.utils import sha
-from superdesk.flask import render_template, render_template_string
+
+from superdesk.flask import render_template
 from superdesk.types import UsersResourceModel
+from superdesk.utils import plaintext_filter
 
 logger = logging.getLogger(__name__)
 EMAIL_TIMESTAMP_RESOURCE = "email_timestamps"
@@ -126,9 +129,13 @@ async def send_activity_emails(activity, recipients):
     app_name = get_app_config("APPLICATION_NAME")
     link = activity.get("data", {}).get("link", None)
 
-    notification = await render_template_string(activity.get("message"), **activity.get("data"))
+    message = activity.get("message", "")
+    notification = plaintext_filter(message)
+    html_notification = html.escape(message)
     text_body = await render_template("notification.txt", notification=notification, app_name=app_name, link=link)
-    html_body = await render_template("notification.html", notification=notification, app_name=app_name, link=link)
+    html_body = await render_template(
+        "notification.html", notification=html_notification, app_name=app_name, link=link
+    )
     subject = await render_template("notification_subject.txt", notification=notification)
 
     await send_email.delay(

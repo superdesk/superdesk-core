@@ -269,13 +269,18 @@ class SuperdeskIngestError(SuperdeskErrorWithNotifications):
                 if len(exception_msg) > 200:
                     exception_msg = exception_msg[200:] + "…"
                 message = "Error [%s] on ingest provider {{name}}: %s" % (code, exception_msg)
+                email_message = "Error [{}] on ingest provider {}: {}".format(code, self.provider_name, exception_msg)
                 if item is not None:
                     message += '\nitem="{}" name="{}"'.format(
+                        item.get("guid", ""), item.get("headline", item.get("slugline", ""))
+                    )
+                    email_message += '\nitem="{}" name="{}"'.format(
                         item.get("guid", ""), item.get("headline", item.get("slugline", ""))
                     )
                 self._set_notification_args(
                     ["error", message],
                     dict(
+                        email_message=email_message,
                         resource="ingest_providers" if provider else None,
                         name=self.provider_name,
                         provider_id=provider.get("_id", ""),
@@ -596,6 +601,9 @@ class SuperdeskPublishError(SuperdeskErrorWithNotifications):
                         "Error [%s] on a Subscriber" "s destination {{name}}: %s" % (code, exception_msg),
                     ],
                     dict(
+                        email_message="Error [{}] on a Subscribers destination {}: {}".format(
+                            code, self.destination_name, exception_msg
+                        ),
                         resource="subscribers" if destination else None,
                         name=self.destination_name,
                         provider_id=destination.get("_id", ""),

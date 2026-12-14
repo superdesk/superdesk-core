@@ -94,14 +94,14 @@ class PreferencesResource(Resource):
     schema = {
         _session_preferences_key: {"type": "dict", "required": True, "allow_unknown": True},
         _user_preferences_key: {"type": "dict", "required": True, "allow_unknown": True},
-        _privileges_key: {"type": "dict", "allow_unknown": True},
-        _action_key: {"type": "list"},
+        _privileges_key: {"type": "dict", "allow_unknown": True, "readonly": True},
+        _action_key: {"type": "list", "readonly": True},
         # we need these to get user/role info
-        "role": {"type": "string"},
-        "user_type": {"type": "string"},
-        "privileges": {"type": "dict"},
+        "role": {"type": "string", "readonly": True},
+        "user_type": {"type": "string", "readonly": True},
+        "privileges": {"type": "dict", "readonly": True},
     }
-    allow_unknown = True
+    allow_unknown = False
     resource_methods = []
     item_methods = ["GET", "PATCH"]
     merge_nested_documents = True
@@ -340,7 +340,9 @@ class PreferencesService(AsyncBaseService):
         session = await get_resource_service("sessions").find_one_async(req=None, _id=original["_id"])
         original_unpatched = self.backend.find_one(self.datasource, req=None, _id=session["user"])
         updated = original_unpatched.copy()
-        updated.update(updates)
+        for key in (_session_preferences_key, _user_preferences_key):
+            if key in updates:
+                updated[key] = updates[key]
         del updated["_id"]
         res = await super().update_async(original_unpatched["_id"], updated, original_unpatched)
         updates.update(updated)

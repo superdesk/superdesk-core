@@ -296,7 +296,7 @@ class BaseService:
             return self.delete(lookup)
         return self.delete_docs(docs)
 
-    async def is_authorized(self, **kwargs):
+    async def is_authorized(self, **kwargs) -> bool:
         """Subclass should override if the resource handled by the service has intrinsic privileges.
 
         :param kwargs: should have properties which help in authorizing the request
