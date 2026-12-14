@@ -13,7 +13,7 @@ import logging
 import superdesk
 
 from superdesk.flask import request
-from superdesk.resource_fields import ID_FIELD
+from superdesk.resource_fields import ETAG, ID_FIELD, LAST_UPDATED
 from superdesk.preferences import get_user_notification_preferences
 from superdesk.resource import Resource
 from superdesk.eve_async.service import AsyncBaseService
@@ -343,6 +343,8 @@ class PreferencesService(AsyncBaseService):
         for key in (_session_preferences_key, _user_preferences_key):
             if key in updates:
                 updated[key] = updates[key]
+        updated.pop(ETAG, None)
+        updated.pop(LAST_UPDATED, None)
         del updated["_id"]
         res = await super().update_async(original_unpatched["_id"], updated, original_unpatched)
         updates.update(updated)

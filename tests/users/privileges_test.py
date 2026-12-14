@@ -10,11 +10,12 @@
 
 from unittest.mock import patch
 
+import bcrypt
+
 from superdesk.flask import g
 from superdesk import get_backend
 from superdesk.tests import TestCase
 from superdesk.users.services import DBUsersService, UsersService, compare_preferences
-from superdesk.utils import is_hashed
 
 
 class PrivilegesTestCase(TestCase):
@@ -51,9 +52,12 @@ class PrivilegesTestCase(TestCase):
 
     async def test_password_is_hashed_when_updated(self):
         service = DBUsersService("users", backend=get_backend())
-        updates = {"password": "new-password"}
+        password = "$2not-a-valid-bcrypt-hash"
+        updates = {"password": password}
         await service.on_update_async(updates, {"_id": "user-id"})
-        self.assertTrue(is_hashed(updates["password"]))
+        self.assertNotEqual(updates["password"], password)
+        self.assertTrue(bcrypt.checkpw(password.encode(), updates["password"].encode()))
+        self.assertIn("password_changed_on", updates)
 
     def test_compare_preferences(self):
         original_preferences = {"unlock": 1, "archive": 1, "spike": 1, "unspike": 1, "ingest_move": 0}

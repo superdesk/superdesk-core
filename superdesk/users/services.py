@@ -554,8 +554,9 @@ class DBUsersService(UsersService):
     async def on_update_async(self, updates, user):
         await super().on_update_async(updates, user)
         password = updates.get("password")
-        if password and not is_hashed(password):
+        if password:
             updates["password"] = get_hash(password, get_app_config("BCRYPT_GENSALT_WORK_FACTOR", 12))
+            updates["password_changed_on"] = utcnow()
 
         if updates.get("first_name") or updates.get("last_name"):
             updated_user = {
@@ -583,7 +584,7 @@ class DBUsersService(UsersService):
             raise UserInactiveError()
 
         updates = {
-            "password": get_hash(password, get_app_config("BCRYPT_GENSALT_WORK_FACTOR", 12)),
+            "password": password,
             "password_changed_on": utcnow(),
             LAST_UPDATED: utcnow(),
         }
