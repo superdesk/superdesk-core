@@ -130,7 +130,7 @@ async def send_activity_emails(activity, recipients):
     link = activity.get("data", {}).get("link", None)
 
     message = activity.get("message", "")
-    notification = plaintext_filter(message)
+    notification = plaintext_filter(html.escape(message))
     html_notification = html.escape(message)
     text_body = await render_template("notification.txt", notification=notification, app_name=app_name, link=link)
     html_body = await render_template("notification.html", notification=html_notification, app_name=app_name, link=link)
