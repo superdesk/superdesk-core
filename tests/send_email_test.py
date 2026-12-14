@@ -68,7 +68,7 @@ class SendEmailTestCase(TestCase):
 
         text_body = sent.await_args.kwargs["text_body"]
         html_body = sent.await_args.kwargs["html_body"]
-        self.assertIn("Item {{ name }} and literal", text_body)
+        self.assertIn("Item {{ name }} and <b>literal</b>", text_body)
         self.assertIn("Item {{ name }} and &lt;b&gt;literal&lt;/b&gt;", html_body)
 
     async def test_resolved_email_message_does_not_change_activity_data(self):
