@@ -32,14 +32,24 @@ Service provider config for superdesk in ``settings.json`` file example::
 """
 
 import superdesk
+import hashlib
 import logging
 import quart
+import secrets
+from datetime import timedelta
+
+from lxml import etree
 
 from urllib.parse import urlparse
 
+from apps.auth.errors import UserDisabledError
 from superdesk.core import get_app_config
 from superdesk.flask import request, redirect, make_response, session, Blueprint
-from superdesk.auth import auth_user
+from superdesk.auth import auth_user, resolve_external_user
+from superdesk.auth_server.authorization_transactions import AuthorizationTransactionStore
+from superdesk.auth_server.delegated_tokens import get_oauth_collection
+from superdesk.utc import utcnow
+from superdesk.users.errors import UserInactiveError
 
 
 try:
@@ -56,6 +66,73 @@ SESSION_USERDATA_KEY = "samlUserdata"
 
 bp = Blueprint("saml", __name__)
 logger = logging.getLogger(__name__)
+OAUTH_RELAY_PREFIX = "sd-oauth-"
+
+
+async def begin_oauth_saml(transaction_id, browser_secret, return_path):
+    auth = init_saml_auth(await prepare_request(request))
+    if not auth.get_settings().is_strict():
+        raise RuntimeError("Delegated SAML login requires strict SAML validation")
+    relay = OAUTH_RELAY_PREFIX + secrets.token_urlsafe(32)
+    target = auth.login(return_to=relay, force_authn=get_app_config("AUTH_SERVER_DELEGATED_SAML_FORCE_AUTHN", True))
+    request_id = auth.get_last_request_id()
+    if not request_id:
+        raise RuntimeError("SAML login did not produce a request ID")
+    collection = get_oauth_collection("auth_server_saml_requests")
+    await collection.create_index("expires_at", expireAfterSeconds=0)
+    await collection.insert_one(
+        {
+            "_id": hashlib.sha256(relay.encode("ascii")).hexdigest(),
+            "request_id": request_id,
+            "transaction_id": transaction_id,
+            "browser_hash": hashlib.sha256(browser_secret.encode("ascii")).hexdigest(),
+            "return_path": return_path,
+            "expires_at": utcnow() + timedelta(minutes=10),
+        }
+    )
+    return target
+
+
+async def finish_oauth_saml(auth, relay):
+    if not relay.isascii() or len(relay) != len(OAUTH_RELAY_PREFIX) + 43:
+        return "Invalid SAML login request.", 400
+    collection = get_oauth_collection("auth_server_saml_requests")
+    pending = await collection.find_one_and_delete(
+        {"_id": hashlib.sha256(relay.encode("ascii")).hexdigest(), "expires_at": {"$gt": utcnow()}}
+    )
+    if not pending or not auth.get_settings().is_strict():
+        return "This SAML login request has expired or is invalid.", 400
+    auth.process_response(request_id=pending["request_id"])
+    if (
+        auth.get_errors()
+        or not auth.is_authenticated()
+        or auth.get_last_response_in_response_to() != pending["request_id"]
+    ):
+        logger.warning("Delegated SAML authentication failed: %s", auth.get_errors())
+        return "SAML authentication failed.", 400
+    response_xml = auth.get_last_response_xml()
+    if not response_xml:
+        return "SAML authentication failed.", 400
+    response = etree.fromstring(response_xml.encode("utf-8"), parser=etree.XMLParser(resolve_entities=False))
+    confirmation_ids = response.xpath(
+        "//saml:Assertion/saml:Subject/saml:SubjectConfirmation/saml:SubjectConfirmationData/@InResponseTo",
+        namespaces={"saml": "urn:oasis:names:tc:SAML:2.0:assertion"},
+    )
+    if pending["request_id"] not in confirmation_ids:
+        return "SAML authentication failed.", 400
+    try:
+        user = await resolve_external_user(auth.get_nameid(), get_userdata(auth.get_attributes()))
+    except (UserDisabledError, UserInactiveError):
+        return "This account is not active.", 403
+    if not user:
+        return "SAML authentication failed.", 403
+    transactions = AuthorizationTransactionStore(get_oauth_collection("auth_server_authorization_transactions"))
+    transaction = await transactions.authenticate_saml(
+        transaction_id=pending["transaction_id"], browser_hash=pending["browser_hash"], user_id=str(user["_id"])
+    )
+    if not transaction:
+        return "This authorization request has expired or is invalid.", 400
+    return redirect(f'{pending["return_path"]}?transaction={pending["transaction_id"]}', code=303)
 
 
 def init_app(app) -> None:
@@ -114,6 +191,17 @@ async def index():
     req = await prepare_request(request)
     auth = init_saml_auth(req)
     errors = []
+    form = await request.form
+    relay = form.get("RelayState", "")
+    if relay.startswith(OAUTH_RELAY_PREFIX):
+        if (
+            request.method != "POST"
+            or "acs" not in request.args
+            or len(form.getlist("RelayState")) != 1
+            or len(form.getlist("SAMLResponse")) != 1
+        ):
+            return "Invalid SAML login response.", 400
+        return await finish_oauth_saml(auth, relay)
 
     if "slo" in request.args:
         name_id = None

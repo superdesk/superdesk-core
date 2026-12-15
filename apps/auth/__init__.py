@@ -80,6 +80,11 @@ def get_auth():
     return auth
 
 
+def require_lock_session():
+    if get_auth().get("delegated"):
+        raise SuperdeskApiError.forbiddenError(message=_("Delegated access cannot create locks."))
+
+
 def is_current_user_admin(required=False):
     """Test if current user is administrator.
 

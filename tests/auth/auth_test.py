@@ -1,16 +1,53 @@
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from bson import ObjectId
 from datetime import timedelta
 
-from superdesk.flask import session
+from superdesk.flask import g, session
+from superdesk.flask import request
 from superdesk.utc import utcnow
 from superdesk.tests import TestCase
+from superdesk.core.auth.token_auth import TokenAuthorization
+from superdesk.core.auth.utils import clear_user_request_auth_data, set_user_request_auth_data
+from superdesk.core.auth.delegated_scopes import required_delegated_scopes
+from superdesk.auth_server.oauth2 import SuperdeskOAuth2Server
+from superdesk.core.web import NullEndpoint
+from superdesk.factory.app import HttpFlaskRequest
 from apps.auth.session_purge import RemoveExpiredSessions
 from apps.auth import is_current_user_admin
+from superdesk.errors import SuperdeskApiError
+from superdesk.resource_locking import on_update
+from apps.archive.archive_lock import ArchiveLockService
 
 
 class AuthTestCase(TestCase):
     test_context = False  # avoid request context
+
+    async def test_delegated_access_cannot_create_locks(self):
+        async with self.app.test_request_context("/"):
+            g.auth = {"_id": "grant", "user": "user", "delegated": True}
+            with self.assertRaises(SuperdeskApiError) as error:
+                await ArchiveLockService.create_async(None, [{}])
+            self.assertEqual(error.exception.status_code, 403)
+            for action in ("lock", "force-lock"):
+                with self.assertRaises(SuperdeskApiError):
+                    on_update({"_lock_action": action}, {})
+            updates = {"_lock_action": "unlock"}
+            on_update(updates, {})
+            self.assertFalse(updates["_lock"])
+            g.auth = {"_id": "session", "user": "user"}
+            updates = {"_lock_action": "lock"}
+            on_update(updates, {})
+            self.assertEqual(updates["_lock_session"], "session")
+
+    async def test_oauth_internal_collections_do_not_require_eve_resources(self):
+        oauth = SuperdeskOAuth2Server("token")
+        async with self.app.test_request_context("/api/auth_server/authorize"):
+            for store, expected in (
+                (oauth.transaction_store, "auth_server_authorization_transactions"),
+                (oauth.code_store, "auth_server_authorization_codes"),
+                (oauth.token_store, "auth_server_delegated_grants"),
+            ):
+                self.assertEqual(store().collection.name, expected)
 
     async def test_remove_expired_sessions_syncs_online_users(self):
         sess_id = ObjectId()
@@ -84,6 +121,7 @@ class AuthTestCase(TestCase):
 
         async with self.app.test_request_context("/users", method="POST"):
             await self.app.auth.check_auth("foo", [], "users", "POST")
+            self.assertIs(g.get("mcp"), False)
             auth = self.app.data.find_one("auth", None, token="foo")
             self.assertGreaterEqual(auth["_updated"], utcnow() - timedelta(seconds=1))
             user = self.app.data.find_one("users", req=None, username="foo")
@@ -120,3 +158,148 @@ class AuthTestCase(TestCase):
             response = await client.get("/api/users", headers=headers)
             self.assertEqual(200, response.status_code)
             assert session["session_token"] == "foo"
+
+    def test_bearer_tokens_are_not_decoded_as_basic_credentials(self):
+        authorization = TokenAuthorization()
+        token = "sdmcp_a_" + "x" * 43
+
+        self.assertEqual(
+            authorization._get_auth_token_from_request(
+                type(
+                    "Request",
+                    (),
+                    {
+                        "get_header": lambda self, key: f"Bearer {token}",
+                    },
+                )()
+            ),
+            token,
+        )
+
+    async def test_delegated_bearer_resolves_to_the_consenting_user(self):
+        user_id = self.app.data.insert(
+            "users",
+            [{"username": "delegated-editor", "user_type": "administrator", "is_active": True, "is_enabled": True}],
+        )[0]
+        token = "sdmcp_a_" + "x" * 43
+        grant = {"_id": "grant-1", "user_id": str(user_id), "client_id": "mcp-client", "scope": "superdesk:read"}
+        delegated_store = type("Store", (), {"use_access": AsyncMock(return_value=grant)})()
+        with (
+            patch(
+                "superdesk.core.auth.utils.DelegatedTokenStore",
+                return_value=delegated_store,
+            ) as use_access,
+            patch("superdesk.core.auth.utils.get_oauth_collection", side_effect=lambda name: name),
+        ):
+            async with self.app.test_request_context("/api/users", method="GET"):
+                user = await set_user_request_auth_data(token, request)
+                self.assertIs(g.get("mcp"), True)
+                clear_user_request_auth_data(request)
+                self.assertNotIn("mcp", g)
+
+                core_request = HttpFlaskRequest(NullEndpoint, request._get_current_object())
+                await set_user_request_auth_data(token, core_request)
+                self.assertIs(core_request.storage.request.get("mcp"), True)
+                clear_user_request_auth_data(core_request)
+                self.assertNotIn("mcp", g)
+
+        self.assertEqual(user["_id"], user_id)
+        self.assertEqual(user["username"], "delegated-editor")
+        self.assertEqual(delegated_store.use_access.await_count, 2)
+        delegated_store.use_access.assert_awaited_with(token)
+        self.assertEqual(use_access.call_count, 2)
+        use_access.assert_called_with("auth_server_delegated_grants")
+
+    async def test_delegated_scope_applies_to_both_request_types(self):
+        user_id = self.app.data.insert(
+            "users", [{"username": "scope-editor", "user_type": "administrator", "is_active": True}]
+        )[0]
+        grant = {"_id": "grant", "user_id": str(user_id), "client_id": "client", "scope": "superdesk:read"}
+        store = type("Store", (), {"use_access": AsyncMock(return_value=grant)})()
+        with (
+            patch("superdesk.core.auth.utils.DelegatedTokenStore", return_value=store),
+            patch("superdesk.core.auth.utils.get_oauth_collection", side_effect=lambda name: name),
+        ):
+            async with self.app.test_request_context("/api/archive/publish/item", method="PATCH"):
+                for req in (request, HttpFlaskRequest(NullEndpoint, request._get_current_object())):
+                    with self.assertRaises(SuperdeskApiError) as error:
+                        await set_user_request_auth_data("sdmcp_a_" + "x" * 43, req)
+                    self.assertEqual(error.exception.status_code, 403)
+
+    async def test_delegated_scope_does_not_replace_user_permissions(self):
+        user_id = self.app.data.insert("users", [{"username": "no-publish", "user_type": "user", "is_active": True}])[0]
+        grant = {"_id": "grant", "user_id": str(user_id), "client_id": "client", "scope": "superdesk:publish"}
+        store = type("Store", (), {"use_access": AsyncMock(return_value=grant)})()
+        with (
+            patch("superdesk.core.auth.utils.DelegatedTokenStore", return_value=store),
+            patch("superdesk.core.auth.utils.get_oauth_collection", side_effect=lambda name: name),
+            patch("apps.auth.auth.get_resource_privileges", return_value={"PATCH": "publish"}),
+        ):
+            async with self.app.test_request_context("/api/archive/publish/item", method="PATCH"):
+                with self.assertRaises(SuperdeskApiError) as error:
+                    await self.app.auth.check_auth("sdmcp_a_" + "x" * 43, [], "archive_publish", "PATCH")
+                self.assertEqual(error.exception.status_code, 403)
+
+    async def test_delegated_scope_is_enforced_on_api_requests(self):
+        user_id = self.app.data.insert(
+            "users", [{"username": "api-scope", "user_type": "administrator", "is_active": True}]
+        )[0]
+        grant = {"_id": "grant", "user_id": str(user_id), "client_id": "client", "scope": "superdesk:read"}
+        store = type("Store", (), {"use_access": AsyncMock(return_value=grant)})()
+        headers = {"Authorization": "Bearer " + "sdmcp_a_" + "x" * 43}
+        with (
+            patch("superdesk.core.auth.utils.DelegatedTokenStore", return_value=store),
+            patch("superdesk.core.auth.utils.get_oauth_collection", side_effect=lambda name: name),
+        ):
+            client = self.app.test_client()
+            response = await client.get("/api/users", headers=headers)
+            self.assertEqual(response.status_code, 200)
+            response = await client.post("/api/archive", headers=headers, json={"headline": "draft"})
+            self.assertEqual(response.status_code, 403)
+
+    def test_delegated_scope_routes_are_explicit_and_prefix_aware(self):
+        for method, path, expected in (
+            ("GET", "/api/archive/item", {"superdesk:read"}),
+            ("POST", "/api/validate", {"superdesk:read"}),
+            ("PATCH", "/api/archive/item", {"superdesk:write"}),
+            ("PATCH", "/api/archive/publish/item", {"superdesk:publish"}),
+            ("PATCH", "/api/archive/kill/item", {"superdesk:publish"}),
+            ("PATCH", "/api/events/event", {"superdesk:write", "superdesk:publish"}),
+            ("POST", "/api/archive/item/move", {"superdesk:write", "superdesk:publish"}),
+            ("GET", "/api/custom_resource", None),
+            ("GET", "/api/ingest_providers", None),
+            ("GET", "/api/publish_queue", None),
+            ("GET", "/api/subscribers", None),
+            ("POST", "/api/archive/item/lock", None),
+            ("PATCH", "/api/archive/unknown/item", None),
+            ("PATCH", "/archive/item", None),
+        ):
+            with self.subTest(method=method, path=path):
+                self.assertEqual(required_delegated_scopes(method, path, "api"), expected)
+        self.assertEqual(required_delegated_scopes("GET", "/api/v1/archive/item", "/api", "v1"), {"superdesk:read"})
+
+    async def test_delegated_scope_checks_grant_and_macro_before_request(self):
+        user_id = self.app.data.insert(
+            "users", [{"username": "scoped-editor", "user_type": "administrator", "is_active": True}]
+        )[0]
+        grant = {"_id": "grant", "user_id": str(user_id), "client_id": "client", "scope": "superdesk:write"}
+        store = type("Store", (), {"use_access": AsyncMock(return_value=grant)})()
+        token = "sdmcp_a_" + "x" * 43
+        with (
+            patch("superdesk.core.auth.utils.DelegatedTokenStore", return_value=store),
+            patch("superdesk.core.auth.utils.get_oauth_collection", side_effect=lambda name: name),
+        ):
+            async with self.app.test_request_context("/api/archive", method="POST", json={"headline": "draft"}):
+                self.assertEqual((await set_user_request_auth_data(token, request))["_id"], user_id)
+            async with self.app.test_request_context("/api/archive", method="POST", json={"macro": "publish"}):
+                with self.assertRaises(SuperdeskApiError) as error:
+                    await set_user_request_auth_data(token, request)
+                self.assertEqual(error.exception.status_code, 403)
+            async with self.app.test_request_context(
+                "/api/archive/item", method="PATCH", json={"publish_schedule": None}
+            ):
+                self.assertEqual((await set_user_request_auth_data(token, request))["_id"], user_id)
+            grant["scope"] = "unsupported:read"
+            async with self.app.test_request_context("/api/archive", method="GET"):
+                with self.assertRaises(SuperdeskApiError):
+                    await set_user_request_auth_data(token, request)
