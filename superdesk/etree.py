@@ -11,6 +11,7 @@
 from lxml import etree  # noqa
 from lxml.etree import ParseError  # noqa
 from lxml import html
+from lxml.html import fragment_fromstring
 
 
 # from https://developer.mozilla.org/en-US/docs/Web/HTML/Block-level_elements
@@ -114,31 +115,7 @@ def parse_html(html, content="xml", lf_on_block=False, space_on_elements=False, 
         # HTMLParser otherwise normalizes carriage returns to line feeds.
         html = html.replace("\r", "&#13;")
         parser = etree.HTMLParser(recover=True, remove_blank_text=True)
-        root = etree.fromstring(html, parser)
-        if root is None:
-            root = etree.Element("div")
-        else:
-            div = etree.Element("div")
-
-            # we unwrap elements in <head> and <body>
-            # <script> can be used in embed, and the parser will move them to <head>
-            # so we need both <head> and <body>
-            def append_text(text):
-                if not text:
-                    return
-                if len(div):
-                    last_child = div[-1]
-                    last_child.tail = (last_child.tail or "") + text
-                else:
-                    div.text = (div.text or "") + text
-
-            append_text(root.text)
-            for elt in root:
-                if isinstance(elt.tag, str):
-                    append_text(elt.text)
-                div.extend(elt)
-                append_text(elt.tail)
-            root = div
+        root = fragment_fromstring(html, create_parent="div", parser=parser)
     else:
         raise ValueError("invalid content: {}".format(content))
     if lf_on_block:
