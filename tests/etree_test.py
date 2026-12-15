@@ -13,7 +13,9 @@ class ParseHtmlTestCase(TestCase):
         self.assertEqual(etree.tostring(parsed, encoding="unicode", method="text"), "before bold after")
 
     def test_preserve_embed_comments(self):
-        markup = '<!-- EMBED START Image {id: "editor_0"} --><figure><img src="a.jpg"/></figure><!-- EMBED END Image -->'
+        markup = (
+            '<!-- EMBED START Image {id: "editor_0"} --><figure><img src="a.jpg"/></figure><!-- EMBED END Image -->'
+        )
         parsed = sd_etree.parse_html(markup, content="html")
         self.assertEqual(sd_etree.to_string(parsed), markup)
 
