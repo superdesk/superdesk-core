@@ -9,6 +9,7 @@ from .remove_exported_files import RemoveExportedFiles, cli_storage_remove_expor
 from .flush_elastic_index import FlushElasticIndex  # noqa
 from .generate_vocabularies import cli_generate_vocabularies  # noqa
 from . import data_manipulation  # noqa
+from . import testing_restore  # noqa
 from . import schema  # noqa
 from .get_module_schema import get_module_schema  # noqa
 from .async_cli import cli, commands_blueprint  # noqa
@@ -26,7 +27,7 @@ def temp_file_expiry():
 def init_app(app) -> None:
     if app.config.get("SUPERDESK_TESTING", False):
         endpoint_name = "restore_record"
-        service = data_manipulation.RestoreRecordService(endpoint_name, backend=superdesk.get_backend())
+        service = testing_restore.ReusingRestoreRecordService(endpoint_name, backend=superdesk.get_backend())
         data_manipulation.RestoreRecordResource(endpoint_name, app=app, service=service)
 
         superdesk.intrinsic_privilege(resource_name=endpoint_name, method=["POST"])

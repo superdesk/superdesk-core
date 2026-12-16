@@ -598,9 +598,7 @@ class StorageRestore:
         archive_path = get_dest_path(dump_path)
         print("💾 restoring archive")
         if keep_existing is False:
-            for db in get_dbs():
-                db.client.drop_database(db)
-            get_current_app().init_indexes()
+            self.reset_dbs()
         if archive_path.is_file():
             self.restore_file(archive_path)
         elif archive_path.is_dir():
@@ -619,6 +617,12 @@ class StorageRestore:
         cache.clean()
         print("🏁 All done")
 
+    def reset_dbs(self) -> None:
+        """Drop all databases and recreate their indexes"""
+        for db in get_dbs():
+            db.client.drop_database(db)
+        get_current_app().init_indexes()
+
     def restore_file(self, archive_path: Path):
         parse_dump_file(archive_path)
 
@@ -627,9 +631,13 @@ class StorageRestore:
         for db in get_dbs():
             print("RESTORE", db.name)
             for collection_path in (archive_path / db.name).glob("*.json.bz2"):
-                parse_dump_file(collection_path, single_file=False, db=db)
+                self.restore_collection_file(collection_path, db)
 
         print("👷 restore finished")
+
+    def restore_collection_file(self, collection_path: Path, db: pymongo.database.Database) -> None:
+        """Restore one collection file of a dump directory"""
+        parse_dump_file(collection_path, single_file=False, db=db)
 
 
 class StorageStartRecording:
@@ -722,6 +730,8 @@ class StorageStartRecording:
 
 
 class StorageRestoreRecord:
+    storage_restore_class: type[StorageRestore] = StorageRestore
+
     async def run(
         self, record_file: Union[Path, str], force_db_reset: bool = False, skip_base_dump: bool = False
     ) -> None:
@@ -744,7 +754,7 @@ class StorageRestoreRecord:
                             print("Restoration cancelled")
                             sys.exit(1)
                     print("RESTORE")
-                    await StorageRestore().run(keep_existing=False, no_flush=True, dump_path=base_dump_p)
+                    await self.storage_restore_class().run(keep_existing=False, no_flush=True, dump_path=base_dump_p)
             if metadata.get("continue_from"):
                 print(f"{INFO} continuing from {metadata['continue_from']}")
                 await self.run(
@@ -1015,10 +1025,12 @@ class RestoreRecordResource(Resource):
 
 
 class RestoreRecordService(AsyncBaseService):
+    restore_record_class: type[StorageRestoreRecord] = StorageRestoreRecord
+
     async def _create(self, docs):
         for doc in docs:
             name = doc["name"]
-            await StorageRestoreRecord().run(record_file=name, force_db_reset=True)
+            await self.restore_record_class().run(record_file=name, force_db_reset=True)
 
     async def create_async(self, docs, **kwargs):
         with Lock() as lock:
