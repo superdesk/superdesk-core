@@ -344,9 +344,10 @@ provider answers with the same sections, not JSON:
     <field name="body_html"><p>The council met on Tuesday.</p></field>
 
 A run fails, with an ``invalid_response`` error and a message for the editor, when the answer is
-cut off by the provider (the article is too long for the model), or when a section is missing,
-repeated, empty or not one that was sent. The ``max_tokens`` of the request is set from the size of
-the text, with room for a translation to grow, up to 16,384. A field that has no text is not sent.
+cut off by the provider (it reached ``max_tokens``), or when a section is missing, repeated, empty
+or not one that was sent. The ``max_tokens`` of the request is 4,096 plus one token per character
+sent, up to 16,384: markup and translations take more tokens than English prose, and the model
+stops when it is done, so a high ceiling costs nothing. A field that has no text is not sent.
 
 A field with HTML (the body for instance) is sent as HTML, answered as HTML and cleaned to the tags
 the editor can read back (paragraphs, headings, bold, italic, links, lists, tables, quotes). Images,

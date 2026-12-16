@@ -619,19 +619,19 @@ class LimitsRunTestCase(FieldRunTestCase):
 
 
 class BadAnswerTestCase(FieldRunTestCase):
-    async def test_an_answer_cut_off_by_the_provider_fails_the_run_and_says_the_article_is_too_long(self):
+    async def test_an_answer_cut_off_by_the_provider_fails_the_run_and_says_it_was_cut_off(self):
         body = await self._run_failing(
             render_fields({"headline": "A", "body_html": "<p>B</p>"}), 502, finish_reason="length"
         )
 
         self.assertEqual(body["error_kind"], "invalid_response")
-        self.assertIn("too long", body["_message"])
+        self.assertIn("cut off", body["_message"])
         self.assertNotIn("fields", body)
 
     async def test_an_answer_cut_off_in_the_middle_of_a_section_is_not_read_as_a_partial_answer(self):
         body = await self._run_failing('<field name="headline">A</field><field name="body_html"><p>Half', 502, "length")
 
-        self.assertIn("too long", body["_message"])
+        self.assertIn("cut off", body["_message"])
 
     async def test_an_answer_the_html_parser_cannot_read_is_logged_as_an_invalid_response(self):
         unreadable = "<html><head><title>Un</title></head></html>"
