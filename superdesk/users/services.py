@@ -553,7 +553,7 @@ class DBUsersService(UsersService):
 
     async def on_update_async(self, updates, user):
         await super().on_update_async(updates, user)
-        password = updates.get("password")
+        password = updates.pop("password", None)
         if password:
             updates["password"] = get_hash(password, get_app_config("BCRYPT_GENSALT_WORK_FACTOR", 12))
             updates["password_changed_on"] = utcnow()
