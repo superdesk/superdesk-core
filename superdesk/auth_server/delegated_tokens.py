@@ -23,8 +23,11 @@ def get_oauth_collection(name: str) -> AsyncIOMotorCollection:
     from pymongo.write_concern import WriteConcern
     from superdesk.core import get_current_app
 
-    return get_current_app().data.mongo_async.pymongo(prefix="MONGO").db[name].with_options(
-        write_concern=WriteConcern(w="majority", j=True)
+    return (
+        get_current_app()
+        .data.mongo_async.pymongo(prefix="MONGO")
+        .db[name]
+        .with_options(write_concern=WriteConcern(w="majority", j=True))
     )
 
 
@@ -128,9 +131,7 @@ class DelegatedTokenStore:
             await self._revoke_reused_refresh_token(token_hash, client_id)
             return None
         response = self._response(access, refresh, grant["scope"])
-        response["expires_in"] = min(
-            response["expires_in"], max(0, int((grant["expires_at"] - now).total_seconds()))
-        )
+        response["expires_in"] = min(response["expires_in"], max(0, int((grant["expires_at"] - now).total_seconds())))
         return response
 
     async def find_refresh(self, *, token: str, client_id: str) -> dict[str, Any] | None:
