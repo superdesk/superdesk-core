@@ -28,7 +28,6 @@ _READ_RESOURCES = (
     "macros",
     "planning",
     "planning_types",
-    "preferences",
     "privileges",
     "products",
     "roles",

@@ -20,9 +20,12 @@ _TOKEN_SUFFIX = re.compile(r"^[A-Za-z0-9_-]{43}$", re.ASCII)
 
 
 def get_oauth_collection(name: str) -> AsyncIOMotorCollection:
+    from pymongo.write_concern import WriteConcern
     from superdesk.core import get_current_app
 
-    return get_current_app().data.mongo_async.pymongo(prefix="MONGO").db[name]
+    return get_current_app().data.mongo_async.pymongo(prefix="MONGO").db[name].with_options(
+        write_concern=WriteConcern(w="majority", j=True)
+    )
 
 
 def _fingerprint(token: str) -> str:
@@ -82,13 +85,15 @@ class DelegatedTokenStore:
             "last_used_at": {"$gt": now - IDLE_LIFETIME},
             "revoked": False,
         }
-        grant = await self.collection.find_one(lookup)
+        projection = {"used_refresh_hashes": 0}
+        grant = await self.collection.find_one(lookup, projection=projection)
         if grant is None:
             return None
         if grant["last_used_at"] < now - timedelta(minutes=1):
             return await self.collection.find_one_and_update(
                 lookup,
                 {"$max": {"last_used_at": now}},
+                projection=projection,
                 return_document=ReturnDocument.AFTER,
             )
         return grant
@@ -122,7 +127,11 @@ class DelegatedTokenStore:
         if grant is None:
             await self._revoke_reused_refresh_token(token_hash, client_id)
             return None
-        return self._response(access, refresh, grant["scope"])
+        response = self._response(access, refresh, grant["scope"])
+        response["expires_in"] = min(
+            response["expires_in"], max(0, int((grant["expires_at"] - now).total_seconds()))
+        )
+        return response
 
     async def find_refresh(self, *, token: str, client_id: str) -> dict[str, Any] | None:
         if not _valid_token(token, REFRESH_PREFIX) or not client_id:
