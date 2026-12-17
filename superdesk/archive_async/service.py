@@ -47,6 +47,8 @@ from apps.archive.common import (
     set_dateline,
     get_subject,
     transtype_metadata,
+    validate_delegated_lock_metadata,
+    require_delegated_publish_scope,
 )
 from apps.archive.highlights_search_mixin import HighlightsSearchMixin
 from apps.common.components.utils import get_component
@@ -221,6 +223,7 @@ class AsyncArchiveService(AsyncResourceService[ArchiveResourceModel], Highlights
         await on_create_item(docs, media_service=self.mediaService)
 
         for doc in docs:
+            validate_delegated_lock_metadata(doc.to_dict())
             if doc.body_footer and is_normal_package_async(doc):
                 raise SuperdeskApiError.badRequestError(_("Package doesn't support Public Service Announcements"))
 
@@ -261,6 +264,7 @@ class AsyncArchiveService(AsyncResourceService[ArchiveResourceModel], Highlights
 
             # send signal
             signals.item_create.send(self, item=doc)
+            validate_delegated_lock_metadata(doc.to_dict())
 
     async def on_created(self, docs: list[ArchiveResourceModel]) -> None:
         """Runs after archive item creation.
@@ -316,6 +320,7 @@ class AsyncArchiveService(AsyncResourceService[ArchiveResourceModel], Highlights
         """
         user = get_user()
 
+        validate_delegated_lock_metadata(updates)
         editor_utils.generate_fields(updates, original=original)
         if ITEM_TYPE in updates:
             del updates[ITEM_TYPE]
@@ -335,6 +340,7 @@ class AsyncArchiveService(AsyncResourceService[ArchiveResourceModel], Highlights
         await self._handle_attachment_updates(updates, original)
         flush_renditions(updates, original)
         await update_refs(updates, original.to_dict())
+        validate_delegated_lock_metadata(updates)
 
     async def _handle_media_updates(self, updates: Dict[str, Any], original: ArchiveResourceModel, user):
         """Handle media updates in the item.
@@ -463,6 +469,7 @@ class AsyncArchiveService(AsyncResourceService[ArchiveResourceModel], Highlights
         :param document: New document
         :param original: Original document
         """
+        validate_delegated_lock_metadata(document)
         document[ITEM_OPERATION] = ITEM_UPDATE
         remove_unwanted(document)
         user = get_user()
@@ -476,6 +483,7 @@ class AsyncArchiveService(AsyncResourceService[ArchiveResourceModel], Highlights
         document["version_creator"] = user_id
         if force_unlock:
             del document["force_unlock"]
+        validate_delegated_lock_metadata(document)
 
     async def on_replaced(self, document, original):
         """Run after an item has been replaced.
@@ -597,6 +605,7 @@ class AsyncArchiveService(AsyncResourceService[ArchiveResourceModel], Highlights
         remove_unwanted(old)
         set_sign_off(updates=old, original=curr)
 
+        validate_delegated_lock_metadata(old)
         await self.replace(id=item_id, document=old, original=curr)
 
         old.pop("old_version", None)
@@ -809,12 +818,14 @@ class AsyncArchiveService(AsyncResourceService[ArchiveResourceModel], Highlights
 
         # this needs to here as resolve_nested_documents (in eve) will add the schedule_settings
         if original and PUBLISH_SCHEDULE in updates and original[ITEM_STATE] == CONTENT_STATE.SCHEDULED:
+            require_delegated_publish_scope()
             await self.deschedule_item(updates, original)  # this is an deschedule action
 
         # send signal
         signals.item_update.send(self, updates=updates, original=original)
         await signals.item_update_async.send(updates, original)
 
+        validate_delegated_lock_metadata(updates)
         await super().update(id, updates, original)
 
         updated = copy(original)

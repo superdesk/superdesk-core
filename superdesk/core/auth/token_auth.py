@@ -16,8 +16,13 @@ class TokenAuthorization(UserAuthProtocol):
             return None
 
         token = token.strip()
-        if token.lower().startswith(("token", "bearer", "basic")):
-            token = token.split(" ")[1] if " " in token else ""
+        scheme, separator, credentials = token.partition(" ")
+        if separator and scheme.lower() == "bearer":
+            return credentials.strip() or None
+        if separator and scheme.lower() in {"token", "basic"}:
+            token = credentials.strip()
+        elif separator:
+            return None
 
         # tokens are no longer decoded internally by flask/quart
         # so we need to do it ourselves

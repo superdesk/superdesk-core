@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Authorize Superdesk access</title>
+  <style nonce="{{ style_nonce }}">
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #1b1e23;
+      color: #f5f5f5;
+      font: 14px/1.5 Roboto, Helvetica, Arial, sans-serif;
+    }
+    main {
+      width: 100%;
+      max-width: 320px;
+    }
+    .brand {
+      margin: 0 0 48px;
+      color: #1eae6b;
+      font-size: 40px;
+      font-weight: 700;
+      line-height: 1;
+      text-align: center;
+    }
+    .content { width: 100%; max-width: 280px; margin: 0 auto; }
+    h1 { margin: 0 0 12px; font-size: 20px; line-height: 1.3; overflow-wrap: anywhere; }
+    p { margin: 0 0 16px; overflow-wrap: anywhere; }
+    form { margin-top: 24px; }
+    label { display: block; margin-bottom: 16px; }
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    input:not([type="hidden"]) {
+      display: block;
+      width: 100%;
+      height: 40px;
+      padding: 0 12px;
+      border: 1px solid #454c54;
+      border-radius: 4px;
+      background: #2c323a;
+      color: #fff;
+      font: inherit;
+    }
+    input::placeholder { color: #a4aeb9; font-style: italic; opacity: 1; }
+    button {
+      width: 100%;
+      min-height: 40px;
+      padding: 10px 18px;
+      border: 1px solid #13804d;
+      border-radius: 3px;
+      background: #13804d;
+      color: #fff;
+      font: inherit;
+      font-weight: 600;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+    button:hover { background: #106b40; }
+    button.secondary { margin-top: 12px; background: transparent; color: #f5f5f5; }
+    button.secondary:hover { background: #2c323a; }
+    input:focus-visible, button:focus-visible { outline: 3px solid #7ae2ae; outline-offset: 2px; }
+    [role="alert"] {
+      padding: 12px;
+      border-left: 4px solid #e9b65f;
+      background: #4a3825;
+      color: #fff3da;
+    }
+    code { overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand">Superdesk</div>
+    <div class="content">
+    {% if authenticated %}
+      <h1>Authorize {{ client_name }}</h1>
+      <p>Signed in as {{ user_name }}.</p>
+      <p>Requesting app (self-reported, not verified): <strong>{{ downstream_client_name|e }}</strong></p>
+      <p>App redirect address: <code>{{ downstream_redirect_uri|e }}</code></p>
+      <p>This integration requests these permissions for your MCP server:</p>
+      <ul>
+        {% for scope in scopes %}
+        <li><code>{{ scope }}</code>{% if scope == "superdesk:read" %}: Read what you can access{% elif scope == "superdesk:write" %}: Make changes you are permitted to make{% elif scope == "superdesk:publish" %}: Publish or withdraw content you may publish{% endif %}</li>
+        {% endfor %}
+      </ul>
+      <p role="alert"><strong>Important:</strong> Delegated access is experimental and supports only
+        explicitly allowed API operations. Your normal permissions still apply. Changes may affect
+        live content lists or send content to external services.</p>
+      <p>Access expires after 90 days or 30 days without use and can be revoked.</p>
+      <form method="post">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button type="submit" name="action" value="allow">Allow</button>
+        <button class="secondary" type="submit" name="action" value="deny">Deny</button>
+      </form>
+    {% else %}
+      <h1>Sign in to Superdesk</h1>
+      <p>Sign in to review the request from {{ client_name|e }}.</p>
+      {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+      <form method="post">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label><span class="visually-hidden">Username</span><input name="username" placeholder="username" autocomplete="username" required></label>
+        <label><span class="visually-hidden">Password</span><input type="password" name="password" placeholder="password" autocomplete="current-password" required></label>
+        <button type="submit" name="action" value="login">Log in</button>
+      </form>
+      {% if saml_enabled %}
+      <form method="post">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button type="submit" name="action" value="saml">{{ saml_label }}</button>
+      </form>
+      {% endif %}
+    {% endif %}
+    </div>
+  </main>
+</body>
+</html>

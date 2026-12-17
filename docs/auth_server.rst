@@ -87,6 +87,64 @@ You need to specify a *client id*, a *password* and the *scopes* allowed (see be
 This is done using ``python manage.py auth_server:register_client``, please check the
 appropriate documentation in :ref:`cli` section.
 
+Delegated MCP integrations are registered separately from Production API clients using
+``--mcp-redirect-uri``. The URI is matched exactly and must use HTTPS, except for loopback
+development. Register the allowed delegated scopes with ``--scope`` (repeatable); MCP clients default
+to ``superdesk:read`` if none is supplied. These clients cannot use the Production API client-credentials
+grant. Their browser authorization flow is opt-in. The token server also exposes
+``/api/auth_server/revoke`` for these clients:
+authenticate with HTTP Basic and POST the ``token`` form parameter. Revoking either the
+access or refresh token revokes the associated grant.
+The MCP server supplies the requesting app's self-reported name and redirect address over an
+authenticated backchannel, bound to the authorization request. Both are shown on the consent
+screen; the app name is not independently verified. Core and MCP must both support this
+backchannel when deploying the delegated browser flow.
+
+An experimental Superdesk-hosted username/password login and consent screen is available
+behind ``AUTH_SERVER_DELEGATED_BROWSER_ENABLED = True``. It requires a configured
+``auth_db`` service, Redis, HTTPS and a strong, shared ``SECRET_KEY``. Redis failure blocks
+login. Configure trusted proxy addressing and rate limits appropriately for the deployment.
+When the SAML module is enabled, the login page also offers SAML single sign-on. Delegated SAML
+login requires strict SAML validation and an IdP response correlated to the issued request.
+``AUTH_SERVER_DELEGATED_SAML_FORCE_AUTHN`` defaults to ``True`` and requests fresh authentication
+from the identity provider for delegated SAML logins. Set it to ``False`` to disable the request.
+This does not change ordinary Superdesk SAML login; the identity provider determines how to satisfy
+the request.
+Delegated access remains experimental and must not be enabled for production. The supported scopes are
+``superdesk:read`` (read operations), ``superdesk:write`` (editorial changes), and
+``superdesk:publish`` (publication and withdrawal). Only explicitly classified API operations are
+available; unclassified endpoints are denied. Some operations that may run macros or routing rules require
+both write and publish, including planning and event changes that may post updates. Existing user privileges
+still apply. Editing a scheduled item is a write operation, but including ``publish_schedule`` in an
+archive item update also requires publish because it can withdraw a scheduled publication;
+content-list changes can affect live displays and AI actions can send content to external services.
+An integration's requested scopes must be a subset of its registered scopes, and are bound to the grant
+until reauthorization. The consent screen shows only the requested scopes, not all scopes registered
+for the client. The MCP server must also be configured to request the desired scopes; registering
+``superdesk:write`` alone does not grant it.
+Delegated access cannot create editorial, resource, or SAMS asset locks because it does not have
+a normal Superdesk session whose termination would release them.
+Ingest-provider, subscriber and publish-queue reads are not delegated because their responses can
+contain connection configuration or credentials. Tools that depend on those reads are unavailable.
+For authenticated requests, ``g.get("mcp", False)`` indicates whether the request uses a
+delegated MCP token. Core request handlers can also use ``request.storage.request.get("mcp", False)``.
+
+
+Delegated MCP follow-up
+-----------------------
+
+- [ ] Allow desk-filtered ``list_users`` with ``superdesk:read``, subject to existing user permissions.
+- [ ] Provide server-side sanitized ingest-provider, subscriber and publish-queue reads under
+  ``superdesk:read``. Do not rely on client-supplied projections to hide credentials or connection
+  details. Enable the dependent ingest, distribution and queue tools and test that sensitive fields
+  cannot be retrieved.
+- [ ] Enable ``add_rss_source`` using the sanitized ingest-provider read and the existing write and
+  publish scope checks, while preserving user permissions and validating the creation request.
+- [ ] Support grant-aware editorial and planning locks, with reliable cleanup on revocation and expiry.
+  Enable ``lock_item``, ``unlock_item`` and the lock-dependent event and planning actions. Require write
+  for locks and preserve the existing write and publish requirements for planning actions; test ownership,
+  cleanup and failed or interrupted operations.
+
 
 Scope
 -----

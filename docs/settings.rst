@@ -772,6 +772,28 @@ Default: ``'Single Sign On'``
 
 Label on auth button for SAML.
 
+Delegated OAuth Settings
+------------------------
+
+``AUTH_SERVER_DELEGATED_BROWSER_ENABLED``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Default: ``False``
+
+Enables the experimental, Superdesk-hosted browser authorization flow for delegated OAuth clients.
+Delegated API requests are limited to explicitly classified routes and the scopes they require;
+unclassified routes are denied. Some functionality, including locks and sensitive configuration
+reads, remains unavailable. Keep disabled unless the deployment is prepared to use this experimental
+feature.
+
+``AUTH_SERVER_DELEGATED_SAML_FORCE_AUTHN``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Default: ``True``
+
+Requests fresh authentication from the identity provider for delegated SAML logins.
+Set to ``False`` to disable the request. This does not affect ordinary Superdesk SAML login.
+
 OpenID Connect Auth Settings
 ----------------------------
 

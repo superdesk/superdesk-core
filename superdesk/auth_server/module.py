@@ -9,6 +9,8 @@ from superdesk.core.auth.privilege_rules import required_privilege_rule
 from superdesk.core.privileges import Privilege
 from superdesk.types import AuthServerClientResource
 
+from . import clients  # noqa
+
 
 class AuthServerClientService(AsyncResourceService[AuthServerClientResource]):
     async def insert_into_dbs(self, doc: AuthServerClientResource) -> tuple[str | ObjectId, str]:
