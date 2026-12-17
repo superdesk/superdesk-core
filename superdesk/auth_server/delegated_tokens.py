@@ -74,17 +74,23 @@ class DelegatedTokenStore:
         if not _valid_token(token, ACCESS_PREFIX):
             return None
         now = utcnow()
-        return await self.collection.find_one_and_update(
-            {
-                "access_hash": _fingerprint(token),
-                "access_expires_at": {"$gt": now},
-                "expires_at": {"$gt": now},
-                "last_used_at": {"$gt": now - IDLE_LIFETIME},
-                "revoked": False,
-            },
-            {"$max": {"last_used_at": now}},
-            return_document=ReturnDocument.AFTER,
-        )
+        lookup = {
+            "access_hash": _fingerprint(token),
+            "access_expires_at": {"$gt": now},
+            "expires_at": {"$gt": now},
+            "last_used_at": {"$gt": now - IDLE_LIFETIME},
+            "revoked": False,
+        }
+        grant = await self.collection.find_one(lookup)
+        if grant is None:
+            return None
+        if grant["last_used_at"] < now - timedelta(minutes=1):
+            return await self.collection.find_one_and_update(
+                lookup,
+                {"$max": {"last_used_at": now}},
+                return_document=ReturnDocument.AFTER,
+            )
+        return grant
 
     async def refresh(self, *, token: str, client_id: str) -> dict[str, Any] | None:
         if not _valid_token(token, REFRESH_PREFIX) or not client_id:
