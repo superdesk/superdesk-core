@@ -346,13 +346,16 @@ async def update_provider(provider, rule_set=None, routing_scheme=None, sync=Fal
 
         if LAST_ITEM_UPDATE not in update and get_is_idle(provider):
             admins = [user.to_dict() for user in await UsersResourceModel.get_by_user_type(UserTypeEnum.ADMINISTRATOR)]
+            name = provider.get("name")
+            last = provider[LAST_ITEM_UPDATE].replace(tzinfo=timezone.utc).astimezone(tz=None).strftime("%c")
             await notify_and_add_activity(
                 ACTIVITY_EVENT,
                 "Provider {{name}} has gone strangely quiet. Last activity was on {{last}}",
                 resource="ingest_providers",
+                email_message=f"Provider {name} has gone strangely quiet. Last activity was on {last}",
                 user_list=admins,
-                name=provider.get("name"),
-                last=provider[LAST_ITEM_UPDATE].replace(tzinfo=timezone.utc).astimezone(tz=None).strftime("%c"),
+                name=name,
+                last=last,
             )
 
         logger.info("Provider {0} updated".format(provider[ID_FIELD]))

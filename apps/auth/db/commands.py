@@ -278,11 +278,8 @@ class HashUserPasswordsCommand:
         async for user in users:
             pwd = user.get("password")
             if not is_hashed(pwd):
-                updates = {}
-                hashed = get_hash(user["password"], get_app_config("BCRYPT_GENSALT_WORK_FACTOR", 12))
                 user_id = user.get("_id")
-                updates["password"] = hashed
-                await superdesk.get_resource_service("users").patch_async(user_id, updates=updates)
+                await superdesk.get_resource_service("users").patch_async(user_id, updates={"password": pwd})
 
 
 class GetAuthTokenCommand:
