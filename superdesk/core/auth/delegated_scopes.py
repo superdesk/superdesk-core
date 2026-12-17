@@ -60,9 +60,10 @@ def is_archive_item_path(path: str, prefix: str = "", version: str = "") -> bool
 
 def required_delegated_scopes(method: str, path: str, prefix: str = "", version: str = "") -> frozenset[str] | None:
     """Classify explicitly supported MCP routes; unknown routes are never delegated."""
-    path = _relative_path(path, prefix, version)
-    if path is None:
+    relative_path = _relative_path(path, prefix, version)
+    if relative_path is None:
         return None
+    path = relative_path
     if method in {"GET", "HEAD"}:
         if re.fullmatch(rf"(?:{'|'.join(_READ_RESOURCES)})(?:/{_ID})?", path) or re.fullmatch(
             rf"(?:users/{_ID}/desks|archive/{_ID}/(?:comments|related))", path
