@@ -481,14 +481,14 @@ class AIEventOutcomeTestCase(AIRunLogTestCase):
         )
 
         self.assertEqual(response.status_code, 400, await response.get_data())
-        self.assertIn("names none of the 0 suggestions", (await response.get_json())["_message"])
+        self.assertIn("A failed run has no answers to report on", (await response.get_json())["_message"])
 
     async def test_the_answer_to_a_report_carries_the_outcome_and_nothing_else(self):
         response = await self._patch({"outcome": "accepted", "applied_index": 1})
 
         self.assertEqual(response.status_code, 200, await response.get_data())
         body = await response.get_json()
-        self.assertEqual(set(body), {"_id", "outcome", "applied_index", "outcome_at"})
+        self.assertEqual(set(body), {"_id", "outcome", "applied_index", "user_action", "outcome_at"})
         self.assertEqual(body["_id"], self.event_id)
         self.assertEqual(body["outcome"], "accepted")
         self.assertEqual(body["applied_index"], 1)

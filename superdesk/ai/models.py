@@ -174,7 +174,23 @@ class AIEventSource(str, enum.Enum):
     """Where a run was started from, so editor use can be told apart from integrations"""
 
     AUTHORING = "authoring"
+    MCP = "mcp"
     API = "api"
+
+
+class AIEventKind(str, enum.Enum):
+    #: An AI Studio action was run against an item
+    ACTION_RUN = "action_run"
+
+    #: An AI agent (such as the MCP server) created or changed an item
+    AGENT_EDIT = "agent_edit"
+
+
+class AIEventItemType(str, enum.Enum):
+    ARCHIVE = "archive"
+    EVENT = "event"
+    PLANNING = "planning"
+    ASSIGNMENT = "assignment"
 
 
 class AIEventStatus(str, enum.Enum):
@@ -192,7 +208,8 @@ class AIEventOutcome(str, enum.Enum):
 
 
 class AIEvent(ResourceModelWithObjectId):
-    """One run of an AI action, written whether the run succeeded or failed.
+    """One use of AI on an item: an action run (written whether it succeeded or failed) or an
+    agent edit.
 
     The article text is never part of an event, only ``input_chars`` and ``output_chars``. An entry
     is written per run, so holding the text would make the log a copy of the content of every item
@@ -203,15 +220,9 @@ class AIEvent(ResourceModelWithObjectId):
     guaranteed. The action and provider ids keep the type they have on their own resources.
     """
 
+    kind: AIEventKind = AIEventKind.ACTION_RUN
+    item_type: AIEventItemType = AIEventItemType.ARCHIVE
     item_id: str
-    action_id: fields.ObjectId
-    action_type: AIActionType
-    provider_id: fields.ObjectId
-    provider_type: str
-    model_requested: str
-
-    #: Model the provider answered with, which can be a dated snapshot of the one asked for
-    model_reported: str | None = None
 
     user_id: str | None = None
     desk_id: str | None = None
@@ -219,23 +230,72 @@ class AIEvent(ResourceModelWithObjectId):
     language: str | None = None
     source: AIEventSource = AIEventSource.API
 
+    #: Name of the app that made the request, such as the MCP client, from the agent header
+    client: str | None = None
+
+    #: When the event started: the run was sent to the provider, or the agent edit was saved
     requested_at: fields.UTCDatetime
-    responded_at: fields.UTCDatetime
-    latency_ms: int
-    input_chars: int
-    output_chars: int
+
+    #: Item fields the event wrote or changed, names only
+    item_fields: list[str] = Field(default_factory=list)
+
+    status: AIEventStatus = AIEventStatus.OK
+
+    # Action runs only
+
+    action_id: fields.ObjectId | None = None
+    action_type: AIActionType | None = None
+
+    #: Name and parameters of the action at run time, as the action can be edited or deleted later
+    action_name: str | None = None
+    action_parameters: dict[str, Any] | None = None
+
+    provider_id: fields.ObjectId | None = None
+    provider_type: str | None = None
+    model_requested: str | None = None
+
+    #: Model the provider answered with, which can be a dated snapshot of the one asked for
+    model_reported: str | None = None
+
+    responded_at: fields.UTCDatetime | None = None
+    latency_ms: int | None = None
+    input_chars: int | None = None
+    output_chars: int | None = None
     input_tokens: int | None = None
     output_tokens: int | None = None
 
-    status: AIEventStatus
+    #: Why the provider stopped, ``length`` meaning the answer was cut off
+    finish_reason: str | None = None
+
     error_kind: AIErrorKind | None = None
+
+    #: Message of the failure, built from the status of the request only (see ``AIProviderError``)
+    error_message: str | None = None
 
     #: Answers of the run, kept for the types listed in ``SHORT_OUTPUT_ACTION_TYPES`` only
     suggestions: list[str] = Field(default_factory=list)
 
-    outcome: AIEventOutcome = AIEventOutcome.PENDING
+    #: ``None`` for agent edits, which have no answers to decide about
+    outcome: AIEventOutcome | None = AIEventOutcome.PENDING
     applied_index: int | None = None
+
+    #: What the editor did with the answer
+    user_action: AIUserAction | None = None
     outcome_at: fields.UTCDatetime | None = None
+
+    # Agent edits only
+
+    #: Name of the agent, such as ``superdesk-mcp``
+    agent: str | None = None
+
+    #: Tool of the agent that made the change, such as ``update_article``
+    tool: str | None = None
+
+    #: Model driving the agent, when the agent knows it
+    agent_model: str | None = None
+
+    #: What the change was, as named in the item history (``create``, ``update``, ``spike``...)
+    operation: str | None = None
 
 
 class RunActionPayload(BaseModel):
