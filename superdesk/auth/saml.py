@@ -33,6 +33,7 @@ Service provider config for superdesk in ``settings.json`` file example::
 
 import superdesk
 import hashlib
+import hmac
 import logging
 import quart
 import secrets
@@ -126,9 +127,45 @@ async def finish_oauth_saml(auth, relay):
         return "This account is not active.", 403
     if not user:
         return "SAML authentication failed.", 403
+    completion = secrets.token_urlsafe(32)
+    completion_collection = get_oauth_collection("auth_server_saml_completions")
+    await completion_collection.create_index("expires_at", expireAfterSeconds=0)
+    await completion_collection.insert_one(
+        {
+            "_id": hashlib.sha256(completion.encode("ascii")).hexdigest(),
+            "transaction_id": pending["transaction_id"],
+            "browser_hash": pending["browser_hash"],
+            "user_id": str(user["_id"]),
+            "return_path": pending["return_path"],
+            "expires_at": utcnow() + timedelta(minutes=10),
+        }
+    )
+    return redirect(f"{request.path}?saml_completion={completion}", code=303)
+
+
+async def finish_oauth_saml_completion(completion):
+    if not completion.isascii() or len(completion) != 43:
+        return "Invalid SAML login request.", 400
+    completion_hash = hashlib.sha256(completion.encode("ascii")).hexdigest()
+    collection = get_oauth_collection("auth_server_saml_completions")
+    pending = await collection.find_one({"_id": completion_hash, "expires_at": {"$gt": utcnow()}})
+    if not pending:
+        return "This SAML login request has expired or is invalid.", 400
+    bindings = session.get("delegated_authorizations", {})
+    browser_secret = bindings.get(pending["transaction_id"], "") if isinstance(bindings, dict) else ""
+    if not isinstance(browser_secret, str) or not browser_secret.isascii():
+        return "This SAML login request has expired or is invalid.", 400
+    browser_hash = hashlib.sha256(browser_secret.encode("ascii")).hexdigest()
+    if not hmac.compare_digest(browser_hash, pending["browser_hash"]):
+        return "This SAML login request has expired or is invalid.", 400
+    pending = await collection.find_one_and_delete(
+        {"_id": completion_hash, "browser_hash": browser_hash, "expires_at": {"$gt": utcnow()}}
+    )
+    if not pending:
+        return "This SAML login request has expired or is invalid.", 400
     transactions = AuthorizationTransactionStore(get_oauth_collection("auth_server_authorization_transactions"))
     transaction = await transactions.authenticate_saml(
-        transaction_id=pending["transaction_id"], browser_hash=pending["browser_hash"], user_id=str(user["_id"])
+        transaction_id=pending["transaction_id"], browser_hash=browser_hash, user_id=pending["user_id"]
     )
     if not transaction:
         return "This authorization request has expired or is invalid.", 400
@@ -188,6 +225,11 @@ def get_userdata(saml_data):
 
 @bp.route("/login/saml", methods=["GET", "POST"])
 async def index():
+    if "saml_completion" in request.args:
+        if request.method != "GET" or len(request.args.getlist("saml_completion")) != 1 or len(request.args) != 1:
+            return "Invalid SAML login request.", 400
+        return await finish_oauth_saml_completion(request.args["saml_completion"])
+
     req = await prepare_request(request)
     auth = init_saml_auth(req)
     errors = []

@@ -16,7 +16,6 @@ from authlib.oauth2.rfc6749 import (
 )
 from motor.motor_asyncio import AsyncIOMotorCollection
 from pymongo import ReturnDocument
-from pymongo.write_concern import WriteConcern
 from werkzeug.datastructures import MultiDict
 
 from superdesk.utc import utcnow
@@ -95,7 +94,7 @@ class AuthorizationTransactionStore:
     """Persist validated requests until login and consent have completed."""
 
     def __init__(self, collection: AsyncIOMotorCollection):
-        self.collection = collection.with_options(write_concern=WriteConcern(w="majority", j=True))
+        self.collection = collection
 
     async def create_context(
         self, authorization: AuthorizationRequest, client_name: str, client_redirect_uri: str

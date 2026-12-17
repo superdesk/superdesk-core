@@ -6,7 +6,6 @@ from typing import Any
 
 from motor.motor_asyncio import AsyncIOMotorCollection
 from pymongo import ReturnDocument
-from pymongo.write_concern import WriteConcern
 
 from superdesk.utc import utcnow
 from .delegated_scopes import parse_delegated_scopes
@@ -42,7 +41,7 @@ class DelegatedTokenStore:
     """Store delegated grants and only the hashes of their bearer tokens."""
 
     def __init__(self, collection: AsyncIOMotorCollection):
-        self.collection = collection.with_options(write_concern=WriteConcern(w="majority", j=True))
+        self.collection = collection
 
     async def issue(self, *, client_id: str, user_id: str, scope: str) -> dict[str, Any]:
         if not client_id or not user_id or not parse_delegated_scopes(scope):
@@ -54,6 +53,7 @@ class DelegatedTokenStore:
         await self.collection.create_index("expires_at", expireAfterSeconds=0)
         await self.collection.create_index("access_hash", unique=True)
         await self.collection.create_index("refresh_hash", unique=True)
+        await self.collection.create_index("used_refresh_hashes")
         await self.collection.insert_one(
             {
                 "_id": secrets.token_urlsafe(32),
@@ -62,6 +62,7 @@ class DelegatedTokenStore:
                 "scope": scope,
                 "access_hash": _fingerprint(access),
                 "refresh_hash": _fingerprint(refresh),
+                "used_refresh_hashes": [],
                 "access_expires_at": now + ACCESS_LIFETIME,
                 "expires_at": now + GRANT_LIFETIME,
                 "last_used_at": now,
@@ -96,11 +97,12 @@ class DelegatedTokenStore:
         if not _valid_token(token, REFRESH_PREFIX) or not client_id:
             return None
         now = utcnow()
+        token_hash = _fingerprint(token)
         access = _token(ACCESS_PREFIX)
         refresh = _token(REFRESH_PREFIX)
         grant = await self.collection.find_one_and_update(
             {
-                "refresh_hash": _fingerprint(token),
+                "refresh_hash": token_hash,
                 "client_id": client_id,
                 "expires_at": {"$gt": now},
                 "last_used_at": {"$gt": now - IDLE_LIFETIME},
@@ -112,11 +114,13 @@ class DelegatedTokenStore:
                     "refresh_hash": _fingerprint(refresh),
                     "access_expires_at": now + ACCESS_LIFETIME,
                     "last_used_at": now,
-                }
+                },
+                "$addToSet": {"used_refresh_hashes": token_hash},
             },
             return_document=ReturnDocument.AFTER,
         )
         if grant is None:
+            await self._revoke_reused_refresh_token(token_hash, client_id)
             return None
         return self._response(access, refresh, grant["scope"])
 
@@ -124,14 +128,24 @@ class DelegatedTokenStore:
         if not _valid_token(token, REFRESH_PREFIX) or not client_id:
             return None
         now = utcnow()
-        return await self.collection.find_one(
+        token_hash = _fingerprint(token)
+        grant = await self.collection.find_one(
             {
-                "refresh_hash": _fingerprint(token),
+                "refresh_hash": token_hash,
                 "client_id": client_id,
                 "expires_at": {"$gt": now},
                 "last_used_at": {"$gt": now - IDLE_LIFETIME},
                 "revoked": False,
             }
+        )
+        if grant is None:
+            await self._revoke_reused_refresh_token(token_hash, client_id)
+        return grant
+
+    async def _revoke_reused_refresh_token(self, token_hash: str, client_id: str) -> None:
+        await self.collection.update_one(
+            {"used_refresh_hashes": token_hash, "client_id": client_id, "revoked": False},
+            {"$set": {"revoked": True}},
         )
 
     async def revoke(self, *, token: str, client_id: str) -> bool:

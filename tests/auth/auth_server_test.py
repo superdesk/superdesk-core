@@ -22,10 +22,10 @@ from superdesk.auth_server.quart_oauth2.authorization_server import (
     QuartAuthorizationServer,
 )
 from superdesk.auth_server.quart_oauth2.client import OAuth2Client
+from superdesk.tests import AsyncFlaskTestCase
 from superdesk.tests.async_case import IsolatedAsyncioTestCase
 from superdesk.types import AuthServerClientResource
 from tests.auth.authorization_codes_test import CodeCollection
-from tests.auth.delegated_tokens_test import GrantCollection
 from tests.auth.authorization_transactions_test import TransactionCollection
 
 
@@ -209,11 +209,12 @@ class DelegatedClientTestCase(TestCase):
         self.assertFalse(client.check_redirect_uri("https://mcp.example/callback/"))
 
 
-class DelegatedTokenEndpointTestCase(IsolatedAsyncioTestCase):
+class DelegatedTokenEndpointTestCase(AsyncFlaskTestCase):
     async def asyncSetUp(self):
-        self.app = Quart(__name__)
-        self.app.testing = True
-        self.app.config["OAUTH2_ACCESS_TOKEN_GENERATOR"] = lambda **kwargs: "service-token"
+        await super().asyncSetUp()
+        self.oauth_app = Quart(__name__)
+        self.oauth_app.testing = True
+        self.oauth_app.config["OAUTH2_ACCESS_TOKEN_GENERATOR"] = lambda **kwargs: "service-token"
         self.endpoint = SuperdeskOAuth2Server("token")
         self.client = OAuth2Client(
             {
@@ -227,9 +228,10 @@ class DelegatedTokenEndpointTestCase(IsolatedAsyncioTestCase):
             allowed_scopes={"superdesk:read"},
         )
         self.endpoint.server._query_client = lambda client_id: self.client if client_id == "test-client" else None
-        self.endpoint.server.init_app(self.app)
+        self.endpoint.server.init_app(self.oauth_app)
         self.codes = AuthorizationCodeStore(CodeCollection())
-        self.tokens = DelegatedTokenStore(GrantCollection())
+        self.token_collection = self.app.data.mongo_async.pymongo(prefix="MONGO").db["auth_server_delegated_grants"]
+        self.tokens = DelegatedTokenStore(self.token_collection)
         self.transactions = AuthorizationTransactionStore(TransactionCollection())
         self.endpoint.code_store = lambda: self.codes
         self.endpoint.token_store = lambda: self.tokens
@@ -237,15 +239,15 @@ class DelegatedTokenEndpointTestCase(IsolatedAsyncioTestCase):
         self.endpoint.query_client = lambda client_id: self.client if client_id == "test-client" else None
         self.endpoint.user_is_active = AsyncMock(return_value=True)
 
-        @self.app.post("/token")
+        @self.oauth_app.post("/token")
         async def token():
             return await self.endpoint.issue_token_endpoint(None)
 
-        @self.app.post("/revoke")
+        @self.oauth_app.post("/revoke")
         async def revoke():
             return await self.endpoint.revoke_token_endpoint(None)
 
-        @self.app.post("/context")
+        @self.oauth_app.post("/context")
         async def context():
             return await self.endpoint.authorization_context_endpoint(None)
 
@@ -266,7 +268,7 @@ class DelegatedTokenEndpointTestCase(IsolatedAsyncioTestCase):
         }
 
     async def test_authorization_context_requires_client_and_is_bound_to_request(self):
-        client = self.app.test_client()
+        client = self.oauth_app.test_client()
         form = {
             "redirect_uri": "https://mcp.example/callback",
             "state": "s" * 43,
@@ -324,7 +326,7 @@ class DelegatedTokenEndpointTestCase(IsolatedAsyncioTestCase):
         self.assertIsNotNone(code)
         with self.assertRaises(InvalidGrantError):
             await self.endpoint.finish_authorization(**binding, approved=True)
-        response = await self.app.test_client().post(
+        response = await self.oauth_app.test_client().post(
             "/token", form={**self.form, "code": code}, headers=self.headers, scheme="https"
         )
         self.assertEqual(response.status_code, 200)
@@ -348,7 +350,7 @@ class DelegatedTokenEndpointTestCase(IsolatedAsyncioTestCase):
             await self.endpoint.finish_authorization(**binding, approved=True)
 
     async def test_code_exchange_refresh_and_replay(self):
-        client = self.app.test_client()
+        client = self.oauth_app.test_client()
         response = await client.post("/token", form=self.form, headers=self.headers, scheme="https")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["Cache-Control"], "no-store")
@@ -362,12 +364,14 @@ class DelegatedTokenEndpointTestCase(IsolatedAsyncioTestCase):
         refresh_form = {"grant_type": "refresh_token", "refresh_token": tokens["refresh_token"]}
         refreshed = await client.post("/token", form=refresh_form, headers=self.headers, scheme="https")
         self.assertEqual(refreshed.status_code, 200)
-        self.assertNotEqual((await refreshed.get_json())["refresh_token"], tokens["refresh_token"])
+        refreshed_tokens = await refreshed.get_json()
+        self.assertNotEqual(refreshed_tokens["refresh_token"], tokens["refresh_token"])
         replay = await client.post("/token", form=refresh_form, headers=self.headers, scheme="https")
         self.assertEqual((await replay.get_json())["error"], "invalid_grant")
+        self.assertIsNone(await self.tokens.use_access(refreshed_tokens["access_token"]))
 
     async def test_wrong_pkce_client_secret_and_redirect_are_rejected(self):
-        client = self.app.test_client()
+        client = self.oauth_app.test_client()
         for form, headers, error in (
             ({**self.form, "code_verifier": "y" * 43}, self.headers, "invalid_grant"),
             ({**self.form, "redirect_uri": "https://other.example/callback"}, self.headers, "invalid_grant"),
@@ -381,7 +385,7 @@ class DelegatedTokenEndpointTestCase(IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 200)
 
     async def test_disabled_user_and_duplicate_parameter_are_rejected(self):
-        client = self.app.test_client()
+        client = self.oauth_app.test_client()
         form = urlencode([*self.form.items(), ("code", self.code)])
         headers = {**self.headers, "Content-Type": "application/x-www-form-urlencoded"}
         response = await client.post("/token", data=form, headers=headers, scheme="https")
@@ -391,7 +395,7 @@ class DelegatedTokenEndpointTestCase(IsolatedAsyncioTestCase):
         self.assertEqual((await response.get_json())["error"], "invalid_grant")
 
     async def test_scope_escalation_and_inactive_refresh_are_rejected(self):
-        client = self.app.test_client()
+        client = self.oauth_app.test_client()
         response = await client.post(
             "/token", form={**self.form, "scope": "superdesk:read admin"}, headers=self.headers, scheme="https"
         )
@@ -404,7 +408,7 @@ class DelegatedTokenEndpointTestCase(IsolatedAsyncioTestCase):
         self.assertEqual((await response.get_json())["error"], "invalid_grant")
 
     async def test_changed_client_scope_cannot_exchange_or_refresh(self):
-        client = self.app.test_client()
+        client = self.oauth_app.test_client()
         self.client.scope = []
         response = await client.post("/token", form=self.form, headers=self.headers, scheme="https")
         self.assertEqual((await response.get_json())["error"], "invalid_grant")
@@ -429,7 +433,7 @@ class DelegatedTokenEndpointTestCase(IsolatedAsyncioTestCase):
         self.assertEqual((await response.get_json())["error"], "invalid_grant")
 
     async def test_refresh_cannot_gain_newly_registered_scopes(self):
-        client = self.app.test_client()
+        client = self.oauth_app.test_client()
         response = await client.post("/token", form=self.form, headers=self.headers, scheme="https")
         tokens = await response.get_json()
         self.client.scope = ["superdesk:read", "superdesk:write"]
@@ -462,7 +466,7 @@ class DelegatedTokenEndpointTestCase(IsolatedAsyncioTestCase):
         _, code = await self.endpoint.finish_authorization(
             **binding, csrf=csrf_token(**binding, purpose="consent"), approved=True
         )
-        client = self.app.test_client()
+        client = self.oauth_app.test_client()
         response = await client.post("/token", form={**self.form, "code": code}, headers=self.headers, scheme="https")
         tokens = await response.get_json()
         self.assertEqual(tokens["scope"], scope)
@@ -475,7 +479,7 @@ class DelegatedTokenEndpointTestCase(IsolatedAsyncioTestCase):
         self.assertEqual((await response.get_json())["scope"], scope)
 
     async def test_revocation_invalidates_grant_and_is_idempotent(self):
-        client = self.app.test_client()
+        client = self.oauth_app.test_client()
         response = await client.post("/token", form=self.form, headers=self.headers, scheme="https")
         tokens = await response.get_json()
         for token in (tokens["refresh_token"], tokens["refresh_token"], "unknown"):
@@ -492,7 +496,7 @@ class DelegatedTokenEndpointTestCase(IsolatedAsyncioTestCase):
         self.assertEqual((await response.get_json())["error"], "invalid_grant")
 
     async def test_revocation_requires_authentication_and_does_not_revoke_another_client(self):
-        client = self.app.test_client()
+        client = self.oauth_app.test_client()
         other = await self.tokens.issue(client_id="other", user_id="user", scope="superdesk:read")
         response = await client.post(
             "/revoke", form={"token": other["access_token"]}, headers=self.headers, scheme="https"
@@ -512,7 +516,7 @@ class DelegatedTokenEndpointTestCase(IsolatedAsyncioTestCase):
     async def test_existing_client_credentials_are_dispatched(self):
         self.endpoint.server.register_grant(grants.ClientCredentialsGrant)
         self.client.client_type = "service"
-        response = await self.app.test_client().post(
+        response = await self.oauth_app.test_client().post(
             "/token", form={"grant_type": "client_credentials"}, headers=self.headers, scheme="https"
         )
         self.assertEqual(response.status_code, 200)

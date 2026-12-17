@@ -65,6 +65,8 @@ def required_delegated_scopes(method: str, path: str, prefix: str = "", version:
             return frozenset({WRITE_SCOPE})
         if re.fullmatch(rf"ai_actions/{_ID}/run", path):
             return frozenset({WRITE_SCOPE})
+        if re.fullmatch(rf"archive/{_ID}/resend", path):
+            return frozenset({PUBLISH_SCOPE})
         if path in {
             "archive/translate",
             "assignments/content",

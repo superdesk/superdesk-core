@@ -6,7 +6,6 @@ from datetime import timedelta
 from typing import Any
 
 from motor.motor_asyncio import AsyncIOMotorCollection
-from pymongo.write_concern import WriteConcern
 
 from superdesk.utc import utcnow
 
@@ -30,7 +29,7 @@ class AuthorizationCodeStore:
     """Persist short-lived authorization codes for already-validated OAuth requests."""
 
     def __init__(self, collection: AsyncIOMotorCollection):
-        self.collection = collection.with_options(write_concern=WriteConcern(w="majority", j=True))
+        self.collection = collection
 
     async def issue(
         self,

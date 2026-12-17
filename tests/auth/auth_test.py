@@ -226,6 +226,25 @@ class AuthTestCase(TestCase):
                         await set_user_request_auth_data("sdmcp_a_" + "x" * 43, req)
                     self.assertEqual(error.exception.status_code, 403)
 
+    async def test_delegated_requests_cannot_embed_related_resources(self):
+        user_id = self.app.data.insert(
+            "users", [{"username": "embedded-editor", "user_type": "administrator", "is_active": True}]
+        )[0]
+        grant = {"_id": "grant", "user_id": str(user_id), "client_id": "client", "scope": "superdesk:read"}
+        store = type("Store", (), {"use_access": AsyncMock(return_value=grant)})()
+        token = "sdmcp_a_" + "x" * 43
+        path = "/api/archive/item?embedded=%7B%22ingest_provider%22%3A1%7D"
+        with (
+            patch("superdesk.core.auth.utils.DelegatedTokenStore", return_value=store),
+            patch("superdesk.core.auth.utils.get_oauth_collection", side_effect=lambda name: name),
+        ):
+            async with self.app.test_request_context(path, method="GET"):
+                requests = (request, HttpFlaskRequest(NullEndpoint, request._get_current_object()))
+                for req in requests:
+                    with self.assertRaises(SuperdeskApiError) as error:
+                        await set_user_request_auth_data(token, req)
+                    self.assertEqual(error.exception.status_code, 403)
+
     async def test_delegated_scope_does_not_replace_user_permissions(self):
         user_id = self.app.data.insert("users", [{"username": "no-publish", "user_type": "user", "is_active": True}])[0]
         grant = {"_id": "grant", "user_id": str(user_id), "client_id": "client", "scope": "superdesk:publish"}
@@ -254,6 +273,8 @@ class AuthTestCase(TestCase):
             client = self.app.test_client()
             response = await client.get("/api/users", headers=headers)
             self.assertEqual(response.status_code, 200)
+            response = await client.get("/api/archive/item?embedded=%7B%22ingest_provider%22%3A1%7D", headers=headers)
+            self.assertEqual(response.status_code, 403)
             response = await client.post("/api/archive", headers=headers, json={"headline": "draft"})
             self.assertEqual(response.status_code, 403)
 
@@ -266,6 +287,7 @@ class AuthTestCase(TestCase):
             ("PATCH", "/api/archive/kill/item", {"superdesk:publish"}),
             ("PATCH", "/api/events/event", {"superdesk:write", "superdesk:publish"}),
             ("POST", "/api/archive/item/move", {"superdesk:write", "superdesk:publish"}),
+            ("POST", "/api/archive/item/resend", {"superdesk:publish"}),
             ("GET", "/api/custom_resource", None),
             ("GET", "/api/ingest_providers", None),
             ("GET", "/api/publish_queue", None),

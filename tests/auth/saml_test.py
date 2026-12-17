@@ -153,11 +153,19 @@ class SamlAuthTestCase(tests.TestCase):
         )
         collection = MagicMock()
         collection.find_one_and_delete = AsyncMock(return_value=pending)
+        completion_collection = MagicMock()
+        completion_collection.create_index = AsyncMock()
+        completion_collection.insert_one = AsyncMock()
         store = MagicMock()
         store.authenticate_saml = AsyncMock(return_value={"user_id": "user-1"})
         async with self.app.test_request_context("/api/login/saml?acs", method="POST"):
             with (
-                patch("superdesk.auth.saml.get_oauth_collection", return_value=collection),
+                patch(
+                    "superdesk.auth.saml.get_oauth_collection",
+                    side_effect=lambda name: completion_collection
+                    if name == "auth_server_saml_completions"
+                    else collection,
+                ),
                 patch("superdesk.auth.saml.resolve_external_user", new_callable=AsyncMock) as authenticate,
                 patch("superdesk.auth.saml.AuthorizationTransactionStore", return_value=store),
             ):
@@ -173,12 +181,66 @@ class SamlAuthTestCase(tests.TestCase):
                 authenticate.return_value = {"_id": "user-1"}
                 result = await saml.finish_oauth_saml(auth, relay)
                 self.assertEqual(result.status_code, 303)
-                self.assertIn("transaction=" + pending["transaction_id"], result.headers["Location"])
-                store.authenticate_saml.assert_awaited_once_with(
-                    transaction_id=pending["transaction_id"], browser_hash=pending["browser_hash"], user_id="user-1"
-                )
+                self.assertIn("saml_completion=", result.headers["Location"])
+                completion = completion_collection.insert_one.call_args.args[0]
+                self.assertEqual(completion["transaction_id"], pending["transaction_id"])
+                self.assertEqual(completion["browser_hash"], pending["browser_hash"])
+                self.assertEqual(completion["user_id"], "user-1")
+                store.authenticate_saml.assert_not_awaited()
                 collection.find_one_and_delete.return_value = None
                 self.assertEqual((await saml.finish_oauth_saml(auth, relay))[1], 400)
+
+    async def test_delegated_saml_completion_requires_original_browser_and_is_single_use(self):
+        import hashlib
+
+        completion = "c" * 43
+        transaction_id = "t" * 43
+        browser_secret = "b" * 43
+        pending = {
+            "transaction_id": transaction_id,
+            "browser_hash": hashlib.sha256(browser_secret.encode("ascii")).hexdigest(),
+            "user_id": "user-1",
+            "return_path": "/api/auth_server/authorize",
+        }
+        collection = MagicMock()
+        collection.find_one = AsyncMock(return_value=pending)
+        collection.find_one_and_delete = AsyncMock(return_value=pending)
+        store = MagicMock()
+        store.authenticate_saml = AsyncMock(return_value={"user_id": "user-1"})
+        with (
+            patch("superdesk.auth.saml.get_oauth_collection", return_value=collection),
+            patch("superdesk.auth.saml.AuthorizationTransactionStore", return_value=store),
+        ):
+            async with self.app.test_request_context("/api/login/saml?saml_completion=" + completion):
+                session["delegated_authorizations"] = {transaction_id: "x" * 43}
+                self.assertEqual((await saml.finish_oauth_saml_completion(completion))[1], 400)
+                collection.find_one_and_delete.assert_not_awaited()
+                store.authenticate_saml.assert_not_awaited()
+
+                session["delegated_authorizations"] = {transaction_id: browser_secret}
+                response = await saml.finish_oauth_saml_completion(completion)
+                self.assertEqual(response.status_code, 303)
+                self.assertIn("transaction=" + transaction_id, response.headers["Location"])
+                store.authenticate_saml.assert_awaited_once_with(
+                    transaction_id=transaction_id, browser_hash=pending["browser_hash"], user_id="user-1"
+                )
+                collection.find_one_and_delete.return_value = None
+                self.assertEqual((await saml.finish_oauth_saml_completion(completion))[1], 400)
+                store.authenticate_saml.assert_awaited_once()
+
+    async def test_delegated_saml_completion_route_requires_get(self):
+        completion = "c" * 43
+        with patch(
+            "superdesk.auth.saml.finish_oauth_saml_completion", new_callable=AsyncMock, return_value=("done", 303)
+        ) as finish:
+            async with self.app.test_request_context(f"/api/login/saml?saml_completion={completion}"):
+                self.assertEqual(await saml.index(), ("done", 303))
+                finish.assert_awaited_once_with(completion)
+
+            finish.reset_mock()
+            async with self.app.test_request_context(f"/api/login/saml?saml_completion={completion}", method="POST"):
+                self.assertEqual((await saml.index())[1], 400)
+                finish.assert_not_awaited()
 
     async def test_delegated_saml_validates_signed_assertion_and_rejects_replay(self):
         key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -270,11 +332,19 @@ class SamlAuthTestCase(tests.TestCase):
 
         collection = MagicMock()
         collection.find_one_and_delete = AsyncMock(side_effect=[pending, pending, pending, None])
+        completion_collection = MagicMock()
+        completion_collection.create_index = AsyncMock()
+        completion_collection.insert_one = AsyncMock()
         store = MagicMock()
         store.authenticate_saml = AsyncMock(return_value={"user_id": "user-1"})
         async with self.app.test_request_context("/api/login/saml?acs", method="POST"):
             with (
-                patch("superdesk.auth.saml.get_oauth_collection", return_value=collection),
+                patch(
+                    "superdesk.auth.saml.get_oauth_collection",
+                    side_effect=lambda name: completion_collection
+                    if name == "auth_server_saml_completions"
+                    else collection,
+                ),
                 patch("superdesk.auth.saml.resolve_external_user", new_callable=AsyncMock) as resolve,
                 patch("superdesk.auth.saml.AuthorizationTransactionStore", return_value=store),
             ):
@@ -288,6 +358,7 @@ class SamlAuthTestCase(tests.TestCase):
                 response = await saml.finish_oauth_saml(auth, relay)
                 self.assertEqual(getattr(response, "status_code", None), 303, auth.get_last_error_reason())
                 self.assertEqual((await saml.finish_oauth_saml(make_auth(response_xml), relay))[1], 400)
+                store.authenticate_saml.assert_not_awaited()
 
     @patch("superdesk.auth.saml.init_saml_auth")
     async def test_create_missing_user(self, init_mock):

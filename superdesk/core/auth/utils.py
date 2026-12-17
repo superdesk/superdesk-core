@@ -46,6 +46,11 @@ async def set_user_request_auth_data(auth_token: str | None, request: SuperdeskR
         )
         if not scopes or required is None or not required <= scopes:
             raise SuperdeskApiError.forbiddenError(message="The delegated token does not allow this operation")
+        embedded = (
+            request.args.get("embedded") if isinstance(request, QuartRequest) else request.get_url_arg("embedded")
+        )
+        if embedded is not None:
+            raise SuperdeskApiError.forbiddenError(message="Embedded resources are not allowed for delegated tokens")
         if request.method == "POST" and request.path.rstrip("/").endswith("/archive") and PUBLISH_SCOPE not in scopes:
             is_json = request.is_json if isinstance(request, QuartRequest) else request.is_json_request()
             if is_json:
