@@ -361,8 +361,8 @@ class AIActionsService(AsyncResourceService[AIAction]):
             if result.finish_reason == "length":
                 raise AIAnswerError(
                     gettext(
-                        "The AI provider could not finish its answer because the article is too long for the "
-                        "model. Nothing was changed."
+                        "The AI answer was cut off before it was finished, so nothing was changed. A very long "
+                        "article may not fit in one answer."
                     )
                 )
 
