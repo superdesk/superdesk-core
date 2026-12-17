@@ -6,8 +6,11 @@ from typing import Any
 
 from motor.motor_asyncio import AsyncIOMotorCollection
 from pymongo import ReturnDocument
+from pymongo.write_concern import WriteConcern
 
 from superdesk.utc import utcnow
+from superdesk.core import get_current_app
+
 from .delegated_scopes import parse_delegated_scopes
 
 
@@ -20,9 +23,6 @@ _TOKEN_SUFFIX = re.compile(r"^[A-Za-z0-9_-]{43}$", re.ASCII)
 
 
 def get_oauth_collection(name: str) -> AsyncIOMotorCollection:
-    from pymongo.write_concern import WriteConcern
-    from superdesk.core import get_current_app
-
     return (
         get_current_app()
         .data.mongo_async.pymongo(prefix="MONGO")

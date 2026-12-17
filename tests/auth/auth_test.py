@@ -17,6 +17,9 @@ from apps.auth import is_current_user_admin
 from superdesk.errors import SuperdeskApiError
 from superdesk.resource_locking import on_update
 from apps.archive.archive_lock import ArchiveLockService
+from superdesk import get_resource_service
+from superdesk.archive_async.service import AsyncArchiveService
+from superdesk.types import ArchiveResourceModel
 
 
 class AuthTestCase(TestCase):
@@ -38,6 +41,107 @@ class AuthTestCase(TestCase):
             updates = {"_lock_action": "lock"}
             on_update(updates, {})
             self.assertEqual(updates["_lock_session"], "session")
+
+    async def test_delegated_archive_writes_cannot_set_lock_metadata(self):
+        user_id = self.app.data.insert(
+            "users", [{"username": "lock-editor", "user_type": "administrator", "is_active": True}]
+        )[0]
+        archive = get_resource_service("archive")
+        original = {
+            "_id": "lock-test",
+            "guid": "lock-test",
+            "unique_name": "lock-test",
+            "type": "text",
+            "state": "draft",
+            "_current_version": 1,
+            "headline": "Original",
+        }
+        await archive.create_async([original])
+        grant = {"_id": "grant", "user_id": str(user_id), "client_id": "client", "scope": "superdesk:write"}
+        store = type("Store", (), {"use_access": AsyncMock(return_value=grant)})()
+        with (
+            patch("superdesk.core.auth.utils.DelegatedTokenStore", return_value=store),
+            patch("superdesk.core.auth.utils.get_oauth_collection", side_effect=lambda name: name),
+        ):
+            response = await self.app.test_client().patch(
+                "/api/archive/lock-test",
+                headers={"Authorization": "Bearer " + "sdmcp_a_" + "x" * 43, "If-Match": original["_etag"]},
+                json={"lock_user": str(user_id)},
+            )
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("Delegated access cannot create locks", await response.get_data(as_text=True))
+
+        async with self.app.test_request_context("/api/archive/lock-test", method="PATCH"):
+            g.user = {"_id": user_id, "username": "lock-editor", "user_type": "administrator"}
+            g.auth = {"_id": "grant", "user": user_id, "delegated": True}
+            for field, value in (
+                ("lock_user", user_id),
+                ("lock_session", ObjectId()),
+                ("lock_time", utcnow()),
+                ("lock_action", "edit"),
+            ):
+                with self.subTest(field=field):
+                    with self.assertRaises(SuperdeskApiError) as error:
+                        await archive.patch_async("lock-test", {field: value})
+                    self.assertEqual(error.exception.status_code, 403)
+            stored = await archive.find_one_async(None, _id="lock-test")
+            self.assertFalse(stored.get("lock_user"))
+
+            with self.assertRaises(SuperdeskApiError) as error:
+                await archive.on_replace_async({**original, "lock_user": user_id}, original)
+            self.assertEqual(error.exception.status_code, 403)
+
+            await archive.patch_async("lock-test", {"headline": "Updated", "lock_user": None})
+            stored = await archive.find_one_async(None, _id="lock-test")
+            self.assertEqual(stored["headline"], "Updated")
+            self.assertIsNone(stored.get("lock_user"))
+
+            async def add_lock(updates, original):
+                updates["lock_user"] = user_id
+
+            with patch("apps.archive.archive.update_refs", side_effect=add_lock):
+                with self.assertRaises(SuperdeskApiError) as error:
+                    await archive.patch_async("lock-test", {"headline": "Should not persist"})
+            self.assertEqual(error.exception.status_code, 403)
+            stored = await archive.find_one_async(None, _id="lock-test")
+            self.assertEqual(stored["headline"], "Updated")
+
+            g.auth = {"_id": "session", "user": user_id}
+            await archive.on_replace_async({**original, "lock_user": user_id}, original)
+
+    async def test_delegated_archive_create_rejects_template_lock_metadata(self):
+        user_id = ObjectId()
+        archive = get_resource_service("archive")
+
+        async def render_template(item, template_id, update=False):
+            item["lock_user"] = user_id
+
+        async with self.app.test_request_context("/api/archive", method="POST"):
+            g.user = {"_id": user_id, "username": "lock-editor", "user_type": "administrator"}
+            g.auth = {"_id": "grant", "user": user_id, "delegated": True}
+            with self.assertRaises(SuperdeskApiError) as error:
+                await archive.on_create_async([{"type": "text", "lock_user": user_id}])
+            self.assertEqual(error.exception.status_code, 403)
+            with patch("apps.templates.content_templates.render_content_template_by_id", side_effect=render_template):
+                with self.assertRaises(SuperdeskApiError) as error:
+                    await archive.on_create_async([{"type": "text", "template": str(ObjectId())}])
+            self.assertEqual(error.exception.status_code, 403)
+
+    async def test_delegated_typed_archive_hooks_reject_lock_metadata(self):
+        user_id = ObjectId()
+        archive = AsyncArchiveService()
+        item = ArchiveResourceModel.model_construct(lock_user=user_id)
+        async with self.app.test_request_context("/api/archive", method="POST"):
+            g.user = {"_id": user_id, "username": "lock-editor", "user_type": "administrator"}
+            g.auth = {"_id": "grant", "user": user_id, "delegated": True}
+            with patch("superdesk.archive_async.service.on_create_item", new_callable=AsyncMock):
+                with self.assertRaises(SuperdeskApiError) as error:
+                    await archive.on_create([item])
+                self.assertEqual(error.exception.status_code, 403)
+            for operation in (archive.on_update, archive.on_replace):
+                with self.assertRaises(SuperdeskApiError) as error:
+                    await operation({"lock_user": user_id}, {})
+                self.assertEqual(error.exception.status_code, 403)
 
     async def test_oauth_internal_collections_do_not_require_eve_resources(self):
         oauth = SuperdeskOAuth2Server("token")
@@ -317,6 +421,22 @@ class AuthTestCase(TestCase):
                 with self.assertRaises(SuperdeskApiError) as error:
                     await set_user_request_auth_data(token, request)
                 self.assertEqual(error.exception.status_code, 403)
+            for value in (None, "2030-01-01T00:00:00Z"):
+                async with self.app.test_request_context(
+                    "/api/archive/item", method="PATCH", json={"publish_schedule": value}
+                ):
+                    for req in (request, HttpFlaskRequest(NullEndpoint, request._get_current_object())):
+                        with self.assertRaises(SuperdeskApiError) as error:
+                            await set_user_request_auth_data(token, req)
+                        self.assertEqual(error.exception.status_code, 403)
+            async with self.app.test_request_context("/api/archive/item", method="PUT", form={"publish_schedule": ""}):
+                for req in (request, HttpFlaskRequest(NullEndpoint, request._get_current_object())):
+                    with self.assertRaises(SuperdeskApiError) as error:
+                        await set_user_request_auth_data(token, req)
+                    self.assertEqual(error.exception.status_code, 403)
+            async with self.app.test_request_context("/api/archive/item", method="PATCH", json={"headline": "edit"}):
+                self.assertEqual((await set_user_request_auth_data(token, request))["_id"], user_id)
+            grant["scope"] = "superdesk:write superdesk:publish"
             async with self.app.test_request_context(
                 "/api/archive/item", method="PATCH", json={"publish_schedule": None}
             ):
@@ -325,3 +445,66 @@ class AuthTestCase(TestCase):
             async with self.app.test_request_context("/api/archive", method="GET"):
                 with self.assertRaises(SuperdeskApiError):
                     await set_user_request_auth_data(token, request)
+
+    async def test_delegated_descheduling_requires_publish_scope_after_processing(self):
+        user_id = ObjectId()
+        original = {"_id": "scheduled", "state": "scheduled"}
+        async with self.app.test_request_context("/api/archive/scheduled", method="PATCH"):
+            g.user = {"_id": user_id, "username": "editor", "user_type": "administrator"}
+            g.auth = {"_id": "grant", "user": user_id, "delegated": True, "scope": "superdesk:write"}
+            for archive in (get_resource_service("archive"), AsyncArchiveService()):
+                with patch.object(archive, "deschedule_item", new_callable=AsyncMock) as deschedule:
+                    with self.assertRaises(SuperdeskApiError) as error:
+                        if isinstance(archive, AsyncArchiveService):
+                            await archive.update("scheduled", {"publish_schedule": None}, original)
+                        else:
+                            await archive.update_async("scheduled", {"publish_schedule": None}, original)
+                    self.assertEqual(error.exception.status_code, 403)
+                    deschedule.assert_not_awaited()
+                    g.auth["scope"] = "superdesk:write superdesk:publish"
+                    deschedule.side_effect = RuntimeError("deschedule reached")
+                    with self.assertRaisesRegex(RuntimeError, "deschedule reached"):
+                        if isinstance(archive, AsyncArchiveService):
+                            await archive.update("scheduled", {"publish_schedule": None}, original)
+                        else:
+                            await archive.update_async("scheduled", {"publish_schedule": None}, original)
+                    deschedule.assert_awaited_once()
+                    g.auth["scope"] = "superdesk:write"
+
+    async def test_write_only_token_can_edit_but_not_deschedule_a_scheduled_item(self):
+        user_id = self.app.data.insert(
+            "users", [{"username": "schedule-editor", "user_type": "administrator", "is_active": True}]
+        )[0]
+        schedule = utcnow() + timedelta(hours=1)
+        original = {
+            "_id": "scheduled-test",
+            "guid": "scheduled-test",
+            "unique_name": "scheduled-test",
+            "type": "text",
+            "state": "scheduled",
+            "_current_version": 1,
+            "headline": "Original",
+            "publish_schedule": schedule,
+            "schedule_settings": {"utc_publish_schedule": schedule, "time_zone": None},
+        }
+        archive = get_resource_service("archive")
+        await archive.create_async([original])
+        grant = {"_id": "grant", "user_id": str(user_id), "client_id": "client", "scope": "superdesk:write"}
+        store = type("Store", (), {"use_access": AsyncMock(return_value=grant)})()
+        headers = {"Authorization": "Bearer " + "sdmcp_a_" + "x" * 43, "If-Match": original["_etag"]}
+        with (
+            patch("superdesk.core.auth.utils.DelegatedTokenStore", return_value=store),
+            patch("superdesk.core.auth.utils.get_oauth_collection", side_effect=lambda name: name),
+            patch.object(archive, "deschedule_item", new_callable=AsyncMock) as deschedule,
+        ):
+            client = self.app.test_client()
+            response = await client.patch(
+                "/api/archive/scheduled-test", headers=headers, json={"publish_schedule": None}
+            )
+            self.assertEqual(response.status_code, 403)
+            deschedule.assert_not_awaited()
+            response = await client.patch("/api/archive/scheduled-test", headers=headers, json={"headline": "Edited"})
+            self.assertEqual(response.status_code, 200, await response.get_data(as_text=True))
+            stored = await archive.find_one_async(None, _id="scheduled-test")
+            self.assertEqual((stored["state"], stored["headline"]), ("scheduled", "Edited"))
+            deschedule.assert_not_awaited()

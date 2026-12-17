@@ -90,8 +90,8 @@
     {% if authenticated %}
       <h1>Authorize {{ client_name }}</h1>
       <p>Signed in as {{ user_name }}.</p>
-      <p>Requesting app (self-reported, not verified): <strong>{{ downstream_client_name }}</strong></p>
-      <p>App redirect address: <code>{{ downstream_redirect_uri }}</code></p>
+      <p>Requesting app (self-reported, not verified): <strong>{{ downstream_client_name|e }}</strong></p>
+      <p>App redirect address: <code>{{ downstream_redirect_uri|e }}</code></p>
       <p>This integration requests these permissions for your MCP server:</p>
       <ul>
         {% for scope in scopes %}
@@ -109,7 +109,7 @@
       </form>
     {% else %}
       <h1>Sign in to Superdesk</h1>
-      <p>Sign in to review the request from {{ client_name }}.</p>
+      <p>Sign in to review the request from {{ client_name|e }}.</p>
       {% if error %}<p role="alert">{{ error }}</p>{% endif %}
       <form method="post">
         <input type="hidden" name="csrf" value="{{ csrf }}">

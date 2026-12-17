@@ -2,6 +2,7 @@ from datetime import timedelta
 
 import arrow
 from quart import g, session, Request as QuartRequest
+from werkzeug.http import parse_options_header
 
 from superdesk.core.types import Request as SuperdeskRequest
 from superdesk.core import get_config
@@ -11,7 +12,7 @@ from superdesk.resource_fields import LAST_UPDATED
 from superdesk.errors import SuperdeskApiError
 from superdesk.auth_server.delegated_tokens import ACCESS_PREFIX, DelegatedTokenStore, get_oauth_collection
 from superdesk.auth_server.delegated_scopes import PUBLISH_SCOPE, parse_delegated_scopes
-from superdesk.core.auth.delegated_scopes import required_delegated_scopes
+from superdesk.core.auth.delegated_scopes import is_archive_item_path, required_delegated_scopes
 
 
 async def set_user_request_auth_data(auth_token: str | None, request: SuperdeskRequest | QuartRequest) -> dict:
@@ -38,12 +39,9 @@ async def set_user_request_auth_data(auth_token: str | None, request: SuperdeskR
         if not grant:
             raise SuperdeskApiError.unauthorizedError()
         scopes = parse_delegated_scopes(grant.get("scope"))
-        required = required_delegated_scopes(
-            request.method,
-            request.path,
-            get_config(str, "URL_PREFIX", ""),
-            get_config(str, "API_VERSION", ""),
-        )
+        prefix = get_config(str, "URL_PREFIX", "")
+        version = get_config(str, "API_VERSION", "")
+        required = required_delegated_scopes(request.method, request.path, prefix, version)
         if not scopes or required is None or not required <= scopes:
             raise SuperdeskApiError.forbiddenError(message="The delegated token does not allow this operation")
         embedded = (
@@ -51,6 +49,25 @@ async def set_user_request_auth_data(auth_token: str | None, request: SuperdeskR
         )
         if embedded is not None:
             raise SuperdeskApiError.forbiddenError(message="Embedded resources are not allowed for delegated tokens")
+        if (
+            request.method in {"PATCH", "PUT"}
+            and PUBLISH_SCOPE not in scopes
+            and is_archive_item_path(request.path, prefix, version)
+        ):
+            content_type = (
+                request.headers.get("Content-Type", "")
+                if isinstance(request, QuartRequest)
+                else (request.get_header("Content-Type") or "")
+            )
+            mimetype, _ = parse_options_header(content_type)
+            if mimetype == "application/json" or mimetype.endswith("+json"):
+                body = await request.get_json()
+                if isinstance(body, dict) and "publish_schedule" in body:
+                    raise SuperdeskApiError.forbiddenError(message="A publish scope is required to change scheduling")
+            else:
+                form = await request.form if isinstance(request, QuartRequest) else await request.get_form()
+                if "publish_schedule" in form:
+                    raise SuperdeskApiError.forbiddenError(message="A publish scope is required to change scheduling")
         if request.method == "POST" and request.path.rstrip("/").endswith("/archive") and PUBLISH_SCOPE not in scopes:
             is_json = request.is_json if isinstance(request, QuartRequest) else request.is_json_request()
             if is_json:

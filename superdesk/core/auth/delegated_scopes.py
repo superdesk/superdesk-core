@@ -42,8 +42,7 @@ _READ_RESOURCES = (
 )
 
 
-def required_delegated_scopes(method: str, path: str, prefix: str = "", version: str = "") -> frozenset[str] | None:
-    """Classify explicitly supported MCP routes; unknown routes are never delegated."""
+def _relative_path(path: str, prefix: str, version: str) -> str | None:
     root = "/" + "/".join(part.strip("/") for part in (prefix or "", version or "") if part.strip("/"))
     if root != "/":
         if not path.startswith(root + "/"):
@@ -51,10 +50,22 @@ def required_delegated_scopes(method: str, path: str, prefix: str = "", version:
         path = path[len(root) :]
     if not path.startswith("/") or path.endswith("/") or "//" in path:
         return None
-    path = path[1:]
+    return path[1:]
+
+
+def is_archive_item_path(path: str, prefix: str = "", version: str = "") -> bool:
+    relative = _relative_path(path, prefix, version)
+    return relative is not None and bool(re.fullmatch(rf"archive/{_ID}", relative))
+
+
+def required_delegated_scopes(method: str, path: str, prefix: str = "", version: str = "") -> frozenset[str] | None:
+    """Classify explicitly supported MCP routes; unknown routes are never delegated."""
+    path = _relative_path(path, prefix, version)
+    if path is None:
+        return None
     if method in {"GET", "HEAD"}:
         if re.fullmatch(rf"(?:{'|'.join(_READ_RESOURCES)})(?:/{_ID})?", path) or re.fullmatch(
-            rf"(?:users/{_ID}/desks|archive/{_ID}/(?:comments|related)|content_lists/{_ID}/items)", path
+            rf"(?:users/{_ID}/desks|archive/{_ID}/(?:comments|related))", path
         ):
             return frozenset({READ_SCOPE})
     elif method == "POST":

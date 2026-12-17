@@ -115,7 +115,8 @@ Delegated access remains experimental and must not be enabled for production. Th
 ``superdesk:publish`` (publication and withdrawal). Only explicitly classified API operations are
 available; unclassified endpoints are denied. Some operations that may run macros or routing rules require
 both write and publish, including planning and event changes that may post updates. Existing user privileges
-still apply. Editing a scheduled item is a write operation;
+still apply. Editing a scheduled item is a write operation, but including ``publish_schedule`` in an
+archive item update also requires publish because it can withdraw a scheduled publication;
 content-list changes can affect live displays and AI actions can send content to external services.
 An integration's requested scopes must be a subset of its registered scopes, and are bound to the grant
 until reauthorization. The consent screen shows only the requested scopes, not all scopes registered
