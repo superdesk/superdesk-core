@@ -264,7 +264,7 @@ class AIEventsEndpoints(ResourceRestEndpoints):
 
     #: The whole body of the answer to an outcome report. The client reporting holds ``ai``, which
     #: is not enough to read an event, so the answer to its own update must not hand it one.
-    RESPONSE_FIELDS = ("_id", "outcome", "applied_index", "outcome_at")
+    RESPONSE_FIELDS = ("_id", "outcome", "applied_index", "user_action", "outcome_at")
 
     async def update_item(self, args: ItemRequestViewArgs, params: None, request: Request) -> Response:
         """Report what was done with the answers of one run

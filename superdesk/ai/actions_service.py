@@ -14,6 +14,7 @@ from superdesk.utc import utcnow
 from superdesk.vocabularies_async import get_languages
 from superdesk.vocabularies_async.service import VocabulariesService
 
+from .agents import get_request_agent
 from .article_html import UnreadableHTMLError
 from .errors import AIAnswerError, AIErrorKind, AIProviderError
 from .events_service import AIRunRecord, record_run
@@ -263,6 +264,8 @@ class AIActionsService(AsyncResourceService[AIAction]):
             user_id=user_id,
             desk_id=self._get_desk_id(item),
             source=payload.source,
+            client=agent.client if (agent := get_request_agent()) is not None else None,
+            item_fields=list(values) if action.action_type in FIELD_TO_FIELD_ACTION_TYPES else [action.output_field],
         )
 
         try:
@@ -270,6 +273,7 @@ class AIActionsService(AsyncResourceService[AIAction]):
         except AIProviderError as error:
             record.responded_at = utcnow()
             record.error_kind = error.kind
+            record.error_message = error.message[:500]
             await record_run(record)
             raise
 
@@ -280,6 +284,7 @@ class AIActionsService(AsyncResourceService[AIAction]):
             answer = prepared.read(result)
         except AIProviderError as error:
             record.error_kind = error.kind
+            record.error_message = error.message[:500]
             await record_run(record)
             raise
 

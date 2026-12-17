@@ -208,3 +208,12 @@ def _last_provider_message(context, role):
             return contents[-1]
 
     raise AssertionError("no completion with a %s message was requested from a mocked AI provider" % role)
+
+
+@given('requests are made by the AI agent "{agent}" with tool "{tool}"')
+def step_given_requests_made_by_ai_agent(context, agent, tool):
+    """Send the agent header on every following request, as the MCP server does"""
+
+    value = json.dumps({"agent": agent, "tool": tool, "client": "Behave", "model": "test-model"})
+    context.headers = [header for header in context.headers if header[0] != "X-Superdesk-Agent"]
+    context.headers.append(("X-Superdesk-Agent", value))
