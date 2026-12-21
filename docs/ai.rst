@@ -131,7 +131,7 @@ is used by administrators setting a provider up, so it returns that detail as it
 Timeouts
 ^^^^^^^^
 
-``AI_REQUEST_TIMEOUT``, 25 seconds by default, is how long Superdesk waits for a provider before it
+``AI_REQUEST_TIMEOUT``, 5 seconds less than ``WEB_TIMEOUT`` by default (25 seconds), is how long Superdesk waits for a provider before it
 gives up on a run and answers with a ``timeout`` error.
 
 It is not the only timeout in the path. A run is one HTTP request the client holds open for as long
@@ -144,7 +144,7 @@ as the provider takes, and the server and the proxy in front of it each stop wai
 The shortest of the three wins. When the server or the proxy gives up first the editor gets a
 dropped connection or a gateway error instead of the ``timeout`` message, and the provider is paid
 for a run nobody sees. Large models and long articles can take tens of seconds, so raising
-``AI_REQUEST_TIMEOUT`` only helps together with ``WEB_TIMEOUT`` and the proxy timeout. Superdesk logs
+``AI_REQUEST_TIMEOUT`` only helps together with ``WEB_TIMEOUT`` and the proxy timeout. When it is not set, raising ``WEB_TIMEOUT`` raises it too. Superdesk logs
 a warning at startup when ``AI_REQUEST_TIMEOUT`` is not below ``WEB_TIMEOUT`` or the nginx default;
 it cannot read the proxy configuration, so a proxy with a shorter timeout still has to be checked
 by hand.
