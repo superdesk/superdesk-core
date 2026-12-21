@@ -20,6 +20,7 @@ from .models import (
     AIActionType,
     AIEvent,
     AIProvider,
+    AIProviderConnectionPayload,
     RunActionPayload,
 )
 from .privileges import AI_PRIVILEGE, AI_STUDIO_PRIVILEGE
@@ -67,6 +68,15 @@ class AIProvidersEndpoints(ResourceRestEndpoints):
         super().add_endpoints()
         self.endpoints.append(
             Endpoint(
+                url=f"{self.get_resource_url()}/models",
+                name="ai_providers_unsaved_models",
+                func=self.list_unsaved_models,
+                methods=["POST"],
+                parent=self,
+            )
+        )
+        self.endpoints.append(
+            Endpoint(
                 url=f"{self.get_item_url()}/models",
                 name="ai_provider_models",
                 func=self.list_models,
@@ -89,6 +99,26 @@ class AIProvidersEndpoints(ResourceRestEndpoints):
 
         try:
             models = await get_client(provider).list_models()
+        except AIProviderError as error:
+            raise to_api_error(error, for_administrator=True)
+
+        return Response(body={"models": models}, status_code=200)
+
+    async def list_unsaved_models(self, request: Request) -> Response:
+        """List the models of the provider described in the body, so a provider can be set up in one
+        step. The credentials are only used for this request and never stored.
+        """
+
+        try:
+            connection = AIProviderConnectionPayload.from_dict(await request.get_json() or {})
+        except ValidationError as error:
+            raise SuperdeskApiError.badRequestError(
+                message=gettext("Invalid payload"),
+                payload=get_field_errors_from_pydantic_validation_error(error),
+            )
+
+        try:
+            models = await get_client(connection).list_models()
         except AIProviderError as error:
             raise to_api_error(error, for_administrator=True)
 

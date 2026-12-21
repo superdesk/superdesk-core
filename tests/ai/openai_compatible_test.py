@@ -9,6 +9,7 @@
 # at https://www.sourcefabric.org/superdesk/license
 
 import asyncio
+import json
 from unittest import mock
 
 import aiohttp
@@ -475,3 +476,98 @@ class AIProviderEndpointsTestCase(TestCase):
         response = await self.test_client.post(f"/api/ai_providers/{self.provider_id}/test")
 
         self.assertEqual(response.status_code, 403)
+
+
+UNSAVED_BASE_URL = "https://unsaved-provider.test/v1"
+UNSAVED_API_KEY = "typed-but-unsaved-key"
+UNSAVED_MODELS_URL = f"{UNSAVED_BASE_URL}/models"
+UNSAVED_CONNECTION = {
+    "provider_type": "openai_compatible",
+    "base_url": UNSAVED_BASE_URL,
+    "api_key": UNSAVED_API_KEY,
+}
+
+
+class AIProviderUnsavedModelsEndpointTestCase(TestCase):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self._original_auth = self.async_app.auth
+        self.async_app.auth = StubUserAuth(ADMIN_USER)
+        self.addCleanup(self._restore_auth)
+        self.http_mock = mock_http(self)
+
+    def _restore_auth(self):
+        self.async_app.auth = self._original_auth
+
+    async def _list_models(self, **updates):
+        return await self.test_client.post("/api/ai_providers/models", json={**UNSAVED_CONNECTION, **updates})
+
+    async def test_lists_the_models_with_the_credentials_from_the_body(self):
+        requests = capture_requests(self.http_mock, UNSAVED_MODELS_URL, "GET", payload=MODELS_PAYLOAD)
+
+        response = await self._list_models(base_url=f"{UNSAVED_BASE_URL}/")
+
+        self.assertEqual(response.status_code, 200, await response.get_data())
+        self.assertEqual(await response.get_json(), {"models": ["gpt-4o-mini", "gpt-4o"]})
+        self.assertEqual(requests[0]["headers"]["Authorization"], f"Bearer {UNSAVED_API_KEY}")
+
+    async def test_stores_nothing(self):
+        self.http_mock.get(UNSAVED_MODELS_URL, payload=MODELS_PAYLOAD)
+
+        response = await self._list_models()
+        listing = await self.test_client.get("/api/ai_providers")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual((await listing.get_json())["_meta"]["total"], 0)
+
+    async def test_requires_the_ai_studio_privilege(self):
+        requests = capture_requests(self.http_mock, UNSAVED_MODELS_URL, "GET", payload=MODELS_PAYLOAD)
+        self.async_app.auth = StubUserAuth(USER_WITHOUT_PRIVILEGES)
+
+        response = await self._list_models()
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(requests, [])
+
+    async def test_answers_502_without_the_key_when_the_provider_rejects_the_credentials(self):
+        self.http_mock.get(UNSAVED_MODELS_URL, status=401)
+
+        with self.assertLogs("superdesk.ai.errors", level="WARNING") as logs:
+            response = await self._list_models()
+
+        body = await response.get_json()
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(body["error_kind"], "auth")
+        self.assertIn("HTTP 401", body["_message"])
+        self.assertNotIn(UNSAVED_API_KEY, json.dumps(body))
+        self.assertNotIn(UNSAVED_API_KEY, "\n".join(logs.output))
+
+    async def test_answers_429_when_the_provider_rate_limits(self):
+        self.http_mock.get(UNSAVED_MODELS_URL, status=429)
+
+        response = await self._list_models()
+
+        self.assertEqual(response.status_code, 429)
+
+    async def test_answers_504_when_the_provider_does_not_answer(self):
+        self.http_mock.get(UNSAVED_MODELS_URL, exception=asyncio.TimeoutError())
+
+        response = await self._list_models()
+
+        self.assertEqual(response.status_code, 504)
+
+    async def test_rejects_an_unknown_provider_type_or_a_base_url_that_is_not_an_http_url(self):
+        requests = capture_requests(self.http_mock, UNSAVED_MODELS_URL, "GET", repeat=True, payload=MODELS_PAYLOAD)
+
+        for updates in (
+            {"provider_type": "anthropic"},
+            {"base_url": "ftp://unsaved-provider.test"},
+            {"base_url": None},
+        ):
+            with self.subTest(**updates):
+                response = await self._list_models(**updates)
+
+                self.assertEqual(response.status_code, 400)
+                self.assertNotIn(UNSAVED_API_KEY, (await response.get_data()).decode())
+
+        self.assertEqual(requests, [])

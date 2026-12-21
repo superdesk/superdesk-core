@@ -67,6 +67,15 @@ class AIProvider(ResourceModelWithObjectId):
     label: str | None = None
 
 
+class AIProviderConnectionPayload(BaseModel):
+    """Body of a request to list the models of a provider that is not saved yet"""
+
+    provider_type: Annotated[str, validate_provider_type()]
+    base_url: BaseUrlStr
+    api_key: str | None = None
+    config: dict[str, Any] = Field(default_factory=dict)
+
+
 class AIActionType(str, enum.Enum):
     SUGGESTION = "suggestion"
     SUMMARY = "summary"
