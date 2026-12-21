@@ -109,8 +109,12 @@ class AIProvidersEndpoints(ResourceRestEndpoints):
         step. The credentials are only used for this request and never stored.
         """
 
+        body = await request.get_json()
+        if not isinstance(body, dict):
+            raise SuperdeskApiError.badRequestError(message=gettext("The request body must be a JSON object"))
+
         try:
-            connection = AIProviderConnectionPayload.from_dict(await request.get_json() or {})
+            connection = AIProviderConnectionPayload.from_dict(body)
         except ValidationError as error:
             raise SuperdeskApiError.badRequestError(
                 message=gettext("Invalid payload"),

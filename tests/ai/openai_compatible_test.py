@@ -571,3 +571,14 @@ class AIProviderUnsavedModelsEndpointTestCase(TestCase):
                 self.assertNotIn(UNSAVED_API_KEY, (await response.get_data()).decode())
 
         self.assertEqual(requests, [])
+
+    async def test_rejects_a_body_that_is_not_a_json_object(self):
+        requests = capture_requests(self.http_mock, UNSAVED_MODELS_URL, "GET", repeat=True, payload=MODELS_PAYLOAD)
+
+        for body in ([1], "x", None):
+            with self.subTest(body=body):
+                response = await self.test_client.post("/api/ai_providers/models", json=body)
+
+                self.assertEqual(response.status_code, 400)
+
+        self.assertEqual(requests, [])
