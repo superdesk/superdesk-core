@@ -106,9 +106,7 @@ class AIProvidersEndpoints(ResourceRestEndpoints):
         return Response(body={"models": models}, status_code=200)
 
     async def list_unsaved_models(self, request: Request) -> Response:
-        """List the models of the provider described in the body, so a provider can be set up in one
-        step. The credentials are only used for this request and never stored.
-        """
+        """List models with the credentials in the body, which are never stored"""
 
         body = await request.get_json()
         if not isinstance(body, dict):

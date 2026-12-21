@@ -10,7 +10,7 @@ from .openai_compatible import OpenAICompatibleClient
 
 
 class AIProviderConnection(Protocol):
-    """What a client is built from: a stored ``AIProvider``, or credentials not saved yet"""
+    """A stored ``AIProvider``, or credentials that are not saved yet"""
 
     provider_type: str
     base_url: str

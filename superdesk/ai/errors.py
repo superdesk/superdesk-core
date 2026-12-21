@@ -82,8 +82,7 @@ def to_api_error(
     itself was authenticated, it is the stored provider credentials that an administrator has to
     fix, and a 401 would send the client to the login screen.
 
-    ``provider_name`` is for a user who can fix the provider in AI Studio: their ``auth`` failure
-    names the provider and the HTTP status. It still leaves out the provider's own answer.
+    Pass ``provider_name`` only for a user who can fix the provider: an ``auth`` failure then names it.
     """
 
     logger.warning("AI provider request failed (%s): %s", error.kind.value, error.message)
