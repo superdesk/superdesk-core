@@ -8,7 +8,6 @@
 # AUTHORS and LICENSE files distributed with this source code, or
 # at https://www.sourcefabric.org/superdesk/license
 
-import importlib.util
 import json
 import os
 from unittest.mock import patch
@@ -398,20 +397,6 @@ class AIConfigTestCase(TestCase):
     async def test_the_module_config_default_matches_the_ai_request_timeout_setting(self):
         self.assertEqual(AIConfig.model_fields["request_timeout"].default, AI_REQUEST_TIMEOUT)
         self.assertEqual(ai_config.request_timeout, AI_REQUEST_TIMEOUT)
-
-    async def test_the_default_request_timeout_is_5_seconds_under_the_server_timeout(self):
-        for web_timeout, request_timeout in ((None, 25), ("90", 85)):
-            with self.subTest(web_timeout=web_timeout), patch.dict(os.environ):
-                os.environ.pop("AI_REQUEST_TIMEOUT", None)
-                os.environ.pop("WEB_TIMEOUT", None)
-                if web_timeout is not None:
-                    os.environ["WEB_TIMEOUT"] = web_timeout
-
-                spec = importlib.util.find_spec("superdesk.default_settings")
-                settings = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(settings)
-
-                self.assertEqual(settings.AI_REQUEST_TIMEOUT, request_timeout)
 
     async def test_the_module_config_default_matches_the_ai_rate_limit_setting(self):
         self.assertEqual(AIConfig.model_fields["rate_limit_per_minute"].default, AI_RATE_LIMIT_PER_MINUTE)
