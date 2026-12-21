@@ -2926,6 +2926,11 @@ def we_set_copy_metadata_from_parent(context):
     context.app.config["COPY_METADATA_FROM_PARENT"] = True
 
 
+@then("we unset copy metadata from parent flag")
+def we_unset_copy_metadata_from_parent(context):
+    context.app.config["COPY_METADATA_FROM_PARENT"] = False
+
+
 @then('we assert the content api item "{item_id}" is published to subscriber "{subscriber}"')
 @async_run_until_complete
 async def we_assert_content_api_item_is_published_to_subscriber(context, item_id, subscriber):
