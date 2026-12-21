@@ -1,27 +1,32 @@
-"""AI agents (such as the MCP server) that change items through the API.
+r"""AI agents (such as the MCP server) that change items through the API.
 
-An agent says who it is in the ``X-Superdesk-Agent`` header, a JSON object::
+An agent says who it is in the ``Superdesk-Agent`` header, a JSON object::
 
     {"agent": "superdesk-mcp", "tool": "update_article", "client": "Claude Desktop", "model": "..."}
 
-Only ``agent`` is required. Every change saved while the header is on the request is logged as an
-``agent_edit`` event, and the item history entry of the change is tagged with it.
+Only ``agent`` is required. The value is JSON, so text outside ASCII travels as ``\u`` escapes and the
+header stays ASCII. Every change saved while the header is on the request is logged as an ``agent_edit``
+event, and the item history entry of the change is tagged with it.
+
+A request made with a delegated MCP token (``g.mcp``) is logged as an MCP agent's whether it sends the
+header or not, as the token says where it comes from. The header then only adds the tool, the app and the
+model.
 """
 
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from superdesk.core.resources import fields
-from superdesk.flask import request
+from superdesk.flask import g, request
 from superdesk.utc import utcnow
 
 from .models import AIEvent, AIEventItemType, AIEventKind, AIEventSource
 
 logger = logging.getLogger(__name__)
 
-AGENT_HEADER = "X-Superdesk-Agent"
+AGENT_HEADER = "Superdesk-Agent"
 
 #: Agent name the MCP server sends, logged with the ``mcp`` source
 MCP_AGENT = "superdesk-mcp"
@@ -37,9 +42,12 @@ class AIAgent:
     client: str | None = None
     model: str | None = None
 
+    #: The request was made with a delegated MCP token
+    delegated: bool = False
+
     @property
     def source(self) -> AIEventSource:
-        return AIEventSource.MCP if self.agent == MCP_AGENT else AIEventSource.API
+        return AIEventSource.MCP if self.delegated or self.agent == MCP_AGENT else AIEventSource.API
 
     def to_history(self, event_id: str | None) -> dict[str, Any]:
         """The ``ai`` part of an item history entry"""
@@ -98,11 +106,16 @@ def get_request_agent() -> AIAgent | None:
 
     try:
         value = request.headers.get(AGENT_HEADER)
+        delegated = bool(g.get("mcp"))
     except RuntimeError:
         # Not in a request, such as in a Celery task
         return None
 
-    return parse_agent_header(value)
+    agent = parse_agent_header(value)
+    if not delegated:
+        return agent
+
+    return replace(agent, delegated=True) if agent is not None else AIAgent(agent=MCP_AGENT, delegated=True)
 
 
 def get_item_desk_id(item: dict[str, Any]) -> str | None:

@@ -320,7 +320,7 @@ Feature: AI events
         """
 
     @auth
-    Scenario: A copied answer is stored without noting the item history
+    Scenario: A copied answer is stored as used without noting the item history
         Given a mocked AI provider at "https://provider.test/v1"
         And an archive item "article-1" with data
         """
@@ -360,7 +360,7 @@ Feature: AI events
         Then we get response code 200
         And we get existing resource
         """
-        {"outcome": "pending", "user_action": "copy"}
+        {"outcome": "accepted", "user_action": "copy"}
         """
         When we get "/archive_history?where=item_id==%22article-1%22"
         Then we get list with 0 items

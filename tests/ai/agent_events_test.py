@@ -74,6 +74,21 @@ class ParseAgentHeaderTestCase(TestCase):
     def test_outside_a_request_there_is_no_agent(self):
         self.assertIsNone(get_request_agent())
 
+    async def test_a_delegated_mcp_token_makes_the_request_an_mcp_agents(self):
+        async with self.app.test_request_context("/api/archive"):
+            g.mcp = True
+            agent = get_request_agent()
+
+        self.assertEqual((agent.agent, agent.source, agent.tool), ("superdesk-mcp", AIEventSource.MCP, None))
+
+    async def test_a_delegated_mcp_token_keeps_what_the_header_adds(self):
+        header = {AGENT_HEADER: json.dumps({"agent": "newsroom-bot", "tool": "update_article"})}
+        async with self.app.test_request_context("/api/archive", headers=header):
+            g.mcp = True
+            agent = get_request_agent()
+
+        self.assertEqual((agent.agent, agent.tool, agent.source), ("newsroom-bot", "update_article", AIEventSource.MCP))
+
 
 class AgentEditHistoryTestCase(TestCase):
     """An item change made while the agent header is on the request"""
@@ -275,14 +290,36 @@ class UserActionOutcomeTestCase(AIRunLogTestCase):
 
         self.assertEqual(len(await self._ai_histories()), 1)
 
-    async def test_a_copy_is_stored_without_deciding_the_outcome_or_noting_the_history(self):
+    async def test_a_copy_is_an_accepted_answer_that_adds_no_history(self):
         response = await self._patch({"user_action": "copy"})
 
         self.assertEqual(response.status_code, 200, await response.get_data())
         event = await self._single_event()
         self.assertEqual(event["user_action"], "copy")
-        self.assertEqual(event["outcome"], "pending")
+        self.assertEqual(event["outcome"], "accepted")
         self.assertEqual(await self._ai_histories(), [])
+
+    async def test_a_copy_cannot_go_with_an_outcome_saying_nothing_was_used(self):
+        response = await self._patch({"user_action": "copy", "outcome": "discarded"})
+
+        self.assertEqual(response.status_code, 400, await response.get_data())
+
+    async def test_discarding_after_a_copy_clears_the_user_action(self):
+        await self._patch({"user_action": "copy"})
+
+        response = await self._patch({"outcome": "discarded"})
+
+        self.assertEqual(response.status_code, 200, await response.get_data())
+        event = await self._single_event()
+        self.assertEqual(event["outcome"], "discarded")
+        self.assertIsNone(event["user_action"])
+
+    async def test_an_apply_sent_twice_is_noted_in_the_history_once(self):
+        for _ in range(2):
+            response = await self._patch({"user_action": "apply", "applied_index": 0})
+            self.assertEqual(response.status_code, 200, await response.get_data())
+
+        self.assertEqual(len(await self._ai_histories()), 1)
 
     async def test_a_user_action_the_action_type_does_not_offer_is_rejected(self):
         response = await self._patch({"user_action": "create_article"})
@@ -324,14 +361,23 @@ class UserActionOutcomeTestCase(AIRunLogTestCase):
         self.assertEqual(history["ai"]["agent"], "superdesk-mcp")
         self.assertEqual(history["ai"]["client"], "Claude Desktop")
 
-    async def test_a_copy_reported_before_an_apply_is_not_put_in_the_history(self):
+    async def test_an_apply_after_a_copy_is_put_in_the_history(self):
         await self._patch({"user_action": "copy"})
 
-        response = await self._patch({"outcome": "accepted", "applied_index": 0})
+        response = await self._patch({"user_action": "apply", "applied_index": 0})
 
         self.assertEqual(response.status_code, 200, await response.get_data())
         [history] = await self._ai_histories()
-        self.assertIsNone(history["ai"]["user_action"])
+        self.assertEqual(history["ai"]["user_action"], "apply")
+
+    async def test_an_outcome_reported_again_after_a_copy_keeps_it_a_copy(self):
+        await self._patch({"user_action": "copy"})
+
+        response = await self._patch({"outcome": "edited", "applied_index": 0})
+
+        self.assertEqual(response.status_code, 200, await response.get_data())
+        self.assertEqual((await self._single_event())["user_action"], "copy")
+        self.assertEqual(await self._ai_histories(), [])
 
     async def test_an_answer_used_by_copying_it_elsewhere_adds_no_history(self):
         response = await self._patch({"outcome": "accepted", "applied_index": 0, "user_action": "copy"})
@@ -417,36 +463,32 @@ class AIEventsResourceTestCase(AIRunLogTestCase):
 
 
 class RemoveProvenanceDataUpdateTestCase(TestCase):
-    async def test_forwards_removes_the_stamp_and_the_tag(self):
-        db = self.app.data.driver.db
-        for name in data_update.COLLECTIONS:
-            db[name].insert_one(
-                {
-                    "_id": f"{name}-1",
-                    "extra": {"ai_provenance": {"created": True}, "kept": "yes"},
-                    "subject": [{"scheme": "ai_provenance", "qcode": "ai"}, {"scheme": "topics", "qcode": "news"}],
-                }
-            )
+    STAMPED = {
+        "extra": {"ai_provenance": {"created": True}, "kept": "yes"},
+        "subject": [{"scheme": "ai_provenance", "qcode": "ai"}, {"scheme": "topics", "qcode": "news"}],
+    }
 
-        db.archive_history.insert_one(
-            {
-                "_id": "history-1",
-                "item_id": "archive-1",
-                "update": {"extra": {"ai_provenance": {}, "kept": "yes"}, "subject": [{"scheme": "ai_provenance"}]},
-            }
-        )
+    def database(self, prefix):
+        return self.app.data.driver.db if prefix is None else self.app.data.pymongo(prefix=prefix).db
+
+    async def test_forwards_removes_the_stamp_and_the_tag_wherever_items_are_kept(self):
+        for prefix, names in data_update.COLLECTIONS.items():
+            for name in names:
+                self.database(prefix)[name].insert_one({"_id": f"{name}-1", **self.STAMPED})
+        db = self.app.data.driver.db
+        db.archive_history.insert_one({"_id": "history-1", "item_id": "archive-1", "update": dict(self.STAMPED)})
 
         data_update.DataUpdate().forwards(db.archive, db)
 
-        self.assertEqual(
-            db.archive_history.find_one({"_id": "history-1"})["update"], {"extra": {"kept": "yes"}, "subject": []}
-        )
-
-        for name in data_update.COLLECTIONS:
-            with self.subTest(collection=name):
-                item = db[name].find_one({"_id": f"{name}-1"})
-                self.assertEqual(item["extra"], {"kept": "yes"})
-                self.assertEqual(item["subject"], [{"scheme": "topics", "qcode": "news"}])
+        for prefix, names in data_update.COLLECTIONS.items():
+            for name in names:
+                with self.subTest(collection=name):
+                    item = self.database(prefix)[name].find_one({"_id": f"{name}-1"})
+                    self.assertEqual(item["extra"], {"kept": "yes"})
+                    self.assertEqual(item["subject"], [{"scheme": "topics", "qcode": "news"}])
+        history = db.archive_history.find_one({"_id": "history-1"})["update"]
+        self.assertEqual(history["extra"], {"kept": "yes"})
+        self.assertEqual(history["subject"], [{"scheme": "topics", "qcode": "news"}])
 
 
 class AIEventsKindDataUpdateTestCase(TestCase):

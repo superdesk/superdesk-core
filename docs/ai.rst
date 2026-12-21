@@ -313,16 +313,19 @@ Report what happened to the answers, against the ``event_id`` the run returned. 
 counting from zero, and ``user_action`` says what the editor did with it: one of the
 ``user_actions`` of the action type (``apply``, ``copy``, ``create_article``, ``create_update``).
 They are the only fields an update may carry; the time of the report is stamped by the server.
-``apply`` with no outcome is reported as ``accepted``; ``copy`` leaves the outcome as it is. ``pending`` is what an entry holds until somebody reports on it and cannot
+``apply``, ``copy`` and the create actions mean the answer was used, so with no outcome they are
+reported as ``accepted``, and they cannot go with ``discarded``. ``pending`` is what an entry holds until somebody reports on it and cannot
 be sent back, and ``applied_index`` only goes with ``accepted`` or ``edited``. An outcome can be
 reported again, an accepted suggestion that was edited afterwards for instance; reporting
 ``discarded`` clears the ``applied_index`` and the applying ``user_action`` an earlier report
 stored.
 
-The first time an answer is reported as used, an ``ai_action`` entry is added to the history of the
-item: the action, the model and where the run came from, never the answer itself. An answer reported
-as copied went elsewhere, so it adds no history entry. A failed run has no answers, so nothing can be
-reported on it, and a report must carry an outcome or a user action.
+When an answer is put into the item (``apply``, a create action, or an accepted or edited outcome
+reported with no user action), an ``ai_action`` entry is added to the history of the item: the action,
+the model and where the run came from, never the answer itself. It is written once per run, so a report
+sent twice adds nothing. A copy went elsewhere, so on its own it adds no history entry; an apply after
+it does. A failed run has no answers, so nothing can be reported on it, and a report must carry an
+outcome or a user action.
 
 Only the user the run was made for may report on it. Holders of ``ai_studio``, who can read the
 whole log anyway, may report on any entry. The answer carries the outcome alone: the editor sending
@@ -342,19 +345,31 @@ AI agents
 ^^^^^^^^^
 
 An AI agent changing items through the API, such as the MCP server, says so in the
-``X-Superdesk-Agent`` header, a JSON object:
+``Superdesk-Agent`` header, a JSON object:
 
 .. code:: text
 
-    X-Superdesk-Agent: {"agent": "superdesk-mcp", "tool": "update_article", "client": "Claude Desktop"}
+    Superdesk-Agent: {"agent": "superdesk-mcp", "tool": "update_article", "client": "Claude Desktop"}
 
-``agent`` is required; ``tool``, ``client`` and ``model`` are optional. Every change saved while the
+``agent`` is required; ``tool``, ``client`` and ``model`` are optional. The value is JSON, so text
+outside ASCII travels as ``\u`` escapes and the header stays ASCII. Every change saved while the
 header is on the request, to an article, an event, a planning item or an assignment, writes an
 ``agent_edit`` entry to ``ai_events`` (the item, the operation, the names of the fields changed, the
 agent) and tags the history entry of the change with an ``ai`` field, so the history can say the
 change was made by AI. The ``superdesk-mcp`` agent is logged with the ``mcp`` source, any other one
 with ``api``. There is one ``agent_edit`` entry per history entry, so a request that writes several
 history entries (a planning item with its coverages, for instance) writes as many.
+
+A request made with a delegated MCP token is logged as an MCP agent's change whether it sends the
+header or not, as the token says where it comes from; the header then only adds the tool, the app
+and the model.
+
+Before this log, the MCP server wrote a record of its changes onto the items, under
+``extra.ai_provenance``, which is sent to subscribers. Data update ``00036`` removes it, and its
+``ai_provenance`` subject tag, from production, the published and archived items, the Content API copy
+subscribers read, and the item history. The legal archive is left as the record of what was published.
+The update changes Mongo only: reindex Elastic (``python manage.py app:index_from_mongo``) for search
+to stop showing it, or leave it to go as each item is saved again.
 
 The header is a statement by the client, like any other: it adds to the log but grants nothing.
 What the request may do is still decided by the privileges of the user it is made for.

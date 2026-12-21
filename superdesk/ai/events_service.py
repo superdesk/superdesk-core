@@ -7,7 +7,7 @@ from bson import ObjectId
 from quart_babel import gettext
 
 from superdesk import get_resource_service
-from superdesk.core import get_current_async_app
+from superdesk.core import get_current_app, get_current_async_app
 from superdesk.core.resources import AsyncResourceService, fields
 from superdesk.errors import SuperdeskApiError
 from superdesk.utc import utcnow
@@ -164,8 +164,12 @@ class AIEventsService(AsyncResourceService[AIEvent]):
     #: payload against the enum member, where a set would compare hashes and never match.
     APPLIED_OUTCOMES = (AIEventOutcome.ACCEPTED, AIEventOutcome.EDITED)
 
-    #: User actions that put an answer into an item, so they go with an applied outcome
+    #: User actions that put an answer into an item, which the item history records
     APPLYING_USER_ACTIONS = (AIUserAction.APPLY, AIUserAction.CREATE_ARTICLE, AIUserAction.CREATE_UPDATE)
+
+    #: User actions that mean an answer was used, so they go with an applied outcome. A copy is a use too,
+    #: even though the answer went somewhere else than this item.
+    USED_USER_ACTIONS = APPLYING_USER_ACTIONS + (AIUserAction.COPY,)
 
     async def on_update(self, updates: dict[str, Any], original: AIEvent) -> None:
         rejected = sorted(set(updates) - self.OUTCOME_FIELDS)
@@ -197,19 +201,40 @@ class AIEventsService(AsyncResourceService[AIEvent]):
     async def on_updated(self, updates: dict[str, Any], original: AIEvent) -> None:
         await super().on_updated(updates, original)
 
-        # The item history says AI was used once, when an answer is first put into the item. A copy
-        # went elsewhere, so it is not this item's history.
-        if (
-            original.outcome not in self.APPLIED_OUTCOMES
-            and updates.get("outcome") in self.APPLIED_OUTCOMES
-            and updates.get("user_action") != AIUserAction.COPY.value
-        ):
-            await write_used_history(original, updates)
+        # The item history says AI was used when an answer is put into the item. A copy went elsewhere,
+        # so on its own it is not this item's history; an apply after a copy is.
+        user_action = self._applied_user_action(updates, original)
+        outcome = updates.get("outcome", original.outcome)
+        if user_action is not None and outcome in self.APPLIED_OUTCOMES:
+            await write_used_history(original, updates, user_action)
+
+    def _applied_user_action(self, updates: dict[str, Any], original: AIEvent) -> str | None:
+        """The user action that put the answer into the item with this report, ``None`` when none did
+
+        A report with an applied outcome and no user action at all, from a client that does not send one,
+        means the answer was applied.
+        """
+
+        if "user_action" in updates:
+            user_action = updates["user_action"]
+        elif original.user_action is not None:
+            user_action = original.user_action
+        elif updates.get("outcome") in self.APPLIED_OUTCOMES:
+            user_action = AIUserAction.APPLY
+        else:
+            return None
+
+        if user_action is None:
+            return None
+
+        user_action = AIUserAction(user_action)
+        return user_action.value if user_action in self.APPLYING_USER_ACTIONS else None
 
     def _validate_user_action(self, updates: dict[str, Any], original: AIEvent) -> None:
         """Check the user action is one the action type offers
 
-        An applying user action with no outcome is reported as ``accepted``, as that is what it means.
+        A user action that means the answer was used (apply, copy, create) with no outcome is reported as
+        ``accepted``, as that is what it means.
         """
 
         user_action = updates.get("user_action")
@@ -224,7 +249,7 @@ class AIEventsService(AsyncResourceService[AIEvent]):
                 )
             )
 
-        if user_action in self.APPLYING_USER_ACTIONS and "outcome" not in updates:
+        if user_action in self.USED_USER_ACTIONS and "outcome" not in updates:
             if original.outcome not in self.APPLIED_OUTCOMES:
                 updates["outcome"] = AIEventOutcome.ACCEPTED.value
 
@@ -235,13 +260,13 @@ class AIEventsService(AsyncResourceService[AIEvent]):
         instance, but never back to ``pending``: that is the state of an event nobody has decided
         about yet, so reporting it would erase a decision rather than record one.
 
-        An outcome that means no answer was used clears ``applied_index`` and an applying
-        ``user_action``, so what an earlier report left behind cannot outlive the outcome it
+        An outcome that means no answer was used clears ``applied_index`` and a ``user_action`` that
+        says the answer was used, so what an earlier report left behind cannot outlive the outcome it
         belonged to.
 
-        :raises SuperdeskApiError: If the report says nothing was decided, carries an index or an
-            applying user action while saying no answer was used, or names a suggestion the run did
-            not produce
+        :raises SuperdeskApiError: If the report says nothing was decided, carries an index or a user
+            action that says the answer was used while saying no answer was used, or names a suggestion
+            the run did not produce
         """
 
         outcome = updates.get("outcome", original.outcome)
@@ -263,7 +288,7 @@ class AIEventsService(AsyncResourceService[AIEvent]):
                     ).format(outcome=outcome)
                 )
 
-            if updates.get("user_action") in self.APPLYING_USER_ACTIONS:
+            if updates.get("user_action") in self.USED_USER_ACTIONS:
                 raise SuperdeskApiError.badRequestError(
                     gettext("'user_action' '{value}' belongs to an outcome of 'accepted' or 'edited'").format(
                         value=updates["user_action"]
@@ -272,7 +297,7 @@ class AIEventsService(AsyncResourceService[AIEvent]):
 
             if "outcome" in updates:
                 updates["applied_index"] = None
-                if original.user_action in self.APPLYING_USER_ACTIONS and "user_action" not in updates:
+                if original.user_action in self.USED_USER_ACTIONS and "user_action" not in updates:
                     updates["user_action"] = None
             return
 
@@ -295,13 +320,21 @@ class AIEventsService(AsyncResourceService[AIEvent]):
             )
 
 
-async def write_used_history(event: AIEvent, updates: dict[str, Any]) -> None:
+async def write_used_history(event: AIEvent, updates: dict[str, Any], user_action: str) -> None:
     """Add an ``ai_action`` entry to the history of the item an answer was put into
 
-    Holds a summary only, never the answers. Never raises: the outcome is already saved.
+    Holds a summary only, never the answers. Written once per event, so a report sent twice (a double
+    click on Apply) or an apply after another apply adds nothing. Never raises: the outcome is already saved.
     """
 
     try:
+        history_service = get_resource_service("archive_history")
+        lookup = {"item_id": event.item_id, "operation": AI_ACTION_HISTORY_OPERATION, "ai.event_id": str(event.id)}
+        # Read from Mongo directly: the service would only see the history entries of the user asking
+        history = get_current_app().data.mongo.pymongo("archive_history").db["archive_history"]
+        if history.find_one(lookup, projection={"_id": 1}):
+            return
+
         archive_service = get_current_async_app().resources.get_resource_service("archive")
         item = await archive_service.find_by_id_raw(event.item_id)
         if item is None:
@@ -315,9 +348,8 @@ async def write_used_history(event: AIEvent, updates: dict[str, Any]) -> None:
             "action_name": event.action_name,
             "action_type": event.action_type.value if event.action_type else None,
             "model": event.model_reported or event.model_requested,
-            "outcome": updates.get("outcome"),
-            # Only what this report says: an earlier copy is not how the answer got into the item
-            "user_action": updates.get("user_action"),
+            "outcome": updates.get("outcome", event.outcome.value if event.outcome else None),
+            "user_action": user_action,
             "fields": event.item_fields,
         }
 
@@ -326,7 +358,7 @@ async def write_used_history(event: AIEvent, updates: dict[str, Any]) -> None:
             ai.update({"agent": agent.agent, "tool": agent.tool, "client": agent.client})
 
         user_id = event.user_id
-        await get_resource_service("archive_history").post_async(
+        await history_service.post_async(
             [
                 {
                     "item_id": event.item_id,

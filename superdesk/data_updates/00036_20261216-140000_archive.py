@@ -8,35 +8,43 @@
 # Creation: 2026-12-16 14:00
 
 from superdesk.commands.data_updates import BaseDataUpdate
+from superdesk.core import get_current_app
 
 # AI use is logged in ``ai_events`` now. ``extra`` is sent to subscribers, so the old stamp goes.
-COLLECTIONS = ("archive", "archive_versions", "published", "archived")
+# Collections by database prefix: ``None`` is the main database. The Content API copy is what
+# subscribers read. The legal archive is left as the record of what was published.
+COLLECTIONS: dict[str | None, tuple[str, ...]] = {
+    None: ("archive", "archive_versions", "published"),
+    "ARCHIVED": ("archived",),
+    "CONTENTAPI_MONGO": ("items", "items_versions"),
+}
+
+#: Item history keeps a copy of each change, the stamp included
+HISTORY_COLLECTION = "archive_history"
+
+
+def remove_stamp(collection, prefix: str = "") -> None:
+    collection.update_many(
+        {f"{prefix}extra.ai_provenance": {"$exists": True}},
+        {"$unset": {f"{prefix}extra.ai_provenance": ""}},
+    )
+    collection.update_many(
+        {f"{prefix}subject.scheme": "ai_provenance"},
+        {"$pull": {f"{prefix}subject": {"scheme": "ai_provenance"}}},
+    )
 
 
 class DataUpdate(BaseDataUpdate):
     resource = "archive"
 
     def forwards(self, mongodb_collection, mongodb_database):
-        for name in COLLECTIONS:
-            collection = mongodb_database[name]
-            collection.update_many(
-                {"extra.ai_provenance": {"$exists": True}},
-                {"$unset": {"extra.ai_provenance": ""}},
-            )
-            collection.update_many(
-                {"subject.scheme": "ai_provenance"},
-                {"$pull": {"subject": {"scheme": "ai_provenance"}}},
-            )
+        app = get_current_app()
+        for prefix, names in COLLECTIONS.items():
+            database = mongodb_database if prefix is None else app.data.pymongo(prefix=prefix).db
+            for name in names:
+                remove_stamp(database[name])
 
-        # Copies of the stamp kept in the item history
-        mongodb_database["archive_history"].update_many(
-            {"update.extra.ai_provenance": {"$exists": True}},
-            {"$unset": {"update.extra.ai_provenance": ""}},
-        )
-        mongodb_database["archive_history"].update_many(
-            {"update.subject.scheme": "ai_provenance"},
-            {"$pull": {"update.subject": {"scheme": "ai_provenance"}}},
-        )
+        remove_stamp(mongodb_database[HISTORY_COLLECTION], "update.")
 
     def backwards(self, mongodb_collection, mongodb_database):
         raise NotImplementedError()
