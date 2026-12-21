@@ -26,6 +26,7 @@ from .models import (
 from .privileges import AI_PRIVILEGE, AI_STUDIO_PRIVILEGE
 from .prompts import SUPPORTED_ACTION_TYPES, USER_ACTIONS
 from .providers import get_client
+from .providers_service import AIProvidersService
 from .rate_limit import TooManyRunsError, check_run_rate
 
 
@@ -277,9 +278,16 @@ class AIActionsEndpoints(ResourceRestEndpoints):
         try:
             result = await service.run(action, payload, user_id=user_id)
         except AIProviderError as error:
-            raise to_api_error(error)
+            raise to_api_error(error, provider_name=await self._provider_name_for_studio_user(request, action))
 
         return Response(body=result, status_code=200)
+
+    async def _provider_name_for_studio_user(self, request: Request, action: AIAction) -> str | None:
+        if not request_user_has_privilege(request, AI_STUDIO_PRIVILEGE):
+            return None
+
+        provider = await AIProvidersService().find_by_id(action.provider)
+        return provider.name if provider else None
 
     async def _get_action(self, request: Request) -> AIAction:
         item_id = request.get_view_args("item_id")

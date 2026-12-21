@@ -1146,8 +1146,10 @@ class AIActionRunTestCase(TestCase):
 
         for mocked, status_code, error_kind in failures:
             with self.subTest(error_kind=error_kind):
+                self.async_app.auth = StubUserAuth(ADMIN_USER)
                 action = await self._create_action()
                 self.http_mock.post(COMPLETIONS_URL, **mocked)
+                self.async_app.auth = StubUserAuth(USER_WITH_AI_PRIVILEGE)
 
                 response = await self._run(action["_id"])
                 body = await response.get_json()
