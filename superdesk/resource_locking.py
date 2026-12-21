@@ -21,7 +21,10 @@ UNLOCKED_ACTIONS = [LockActions.UNLOCK.value]
 
 
 def on_update(updates: dict, original: dict):
-    from apps.auth import get_auth
+    from apps.auth import get_auth, require_lock_session
+
+    if updates.get("_lock_action") in LOCKED_ACTIONS:
+        require_lock_session()
 
     now = utcnow()
     ttl = now + datetime.timedelta(hours=LOCK_HOURS)

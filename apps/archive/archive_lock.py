@@ -16,6 +16,7 @@ from .common import get_user, get_auth, CUSTOM_HATEOAS
 from superdesk.eve_async import AsyncBaseService
 from apps.common.components.utils import get_component
 from apps.item_lock.components.item_lock import ItemLock
+from apps.auth import require_lock_session
 
 
 def _update_returned_document(doc, item):
@@ -42,6 +43,7 @@ class ArchiveLockResource(Resource):
 
 class ArchiveLockService(AsyncBaseService):
     async def create_async(self, docs, **kwargs):
+        require_lock_session()
         user = get_user(required=True)
         auth = get_auth()
         item_id = request.view_args["item_id"]
