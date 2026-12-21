@@ -594,7 +594,7 @@ class AIActionOptionsTestCase(TestCase):
                     },
                     {
                         "action_type": "rewrite",
-                        "user_actions": ["apply", "copy", "create_article", "create_update"],
+                        "user_actions": ["apply", "copy", "create_article", "create_update", "create_duplicate"],
                         "uses_suggestions_count": False,
                         "writes_input_fields": True,
                     },
