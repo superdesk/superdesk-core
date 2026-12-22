@@ -1623,3 +1623,137 @@ Feature: News Items Archive
             "description_text": "caption"
         }
         """
+
+    @auth
+    Scenario: Save an item that embeds a picture locked by another user
+        Given "archive"
+        """
+        [
+            {"_id": "pic-1", "guid": "pic-1", "type": "picture", "headline": "picture", "state": "in_progress",
+             "lock_user": "5d385f31fe985ec67a0ca583", "lock_session": "5d385f31fe985ec67a0ca584", "lock_action": "edit"},
+            {"_id": "story-1", "guid": "story-1", "type": "text", "headline": "story", "state": "in_progress"}
+        ]
+        """
+        Then we unset copy metadata from parent flag
+        When we patch "/archive/story-1"
+        """
+        {"associations": {"editor_0": {
+            "_id": "pic-1", "guid": "pic-1", "type": "picture", "headline": "picture", "state": "in_progress",
+            "lock_user": "5d385f31fe985ec67a0ca583", "lock_session": "5d385f31fe985ec67a0ca584", "lock_action": "edit"
+        }}}
+        """
+        Then we get OK response
+        And we get existing resource
+        """
+        {"associations": {"editor_0": {"_id": "pic-1", "lock_user": "__no_value__", "lock_session": "__no_value__", "lock_action": "__no_value__"}}}
+        """
+        When we get "/archive/pic-1"
+        Then we get existing resource
+        """
+        {"lock_user": "5d385f31fe985ec67a0ca583", "lock_session": "5d385f31fe985ec67a0ca584"}
+        """
+
+    @auth
+    Scenario: Save an item that embeds a picture locked by another user when copying metadata from parent
+        Given "archive"
+        """
+        [
+            {"_id": "pic-1", "guid": "pic-1", "type": "picture", "headline": "picture", "state": "in_progress",
+             "lock_user": "5d385f31fe985ec67a0ca583", "lock_session": "5d385f31fe985ec67a0ca584", "lock_action": "edit"},
+            {"_id": "story-1", "guid": "story-1", "type": "text", "headline": "story", "state": "in_progress"}
+        ]
+        """
+        Then we set copy metadata from parent flag
+        When we patch "/archive/story-1"
+        """
+        {"associations": {"editor_0": {
+            "_id": "pic-1", "guid": "pic-1", "type": "picture", "headline": "picture", "state": "in_progress",
+            "lock_user": "5d385f31fe985ec67a0ca583", "lock_session": "5d385f31fe985ec67a0ca584", "lock_action": "edit"
+        }}}
+        """
+        Then we get OK response
+        And we get existing resource
+        """
+        {"associations": {"editor_0": {"_id": "pic-1", "lock_user": "__no_value__", "lock_session": "__no_value__", "lock_action": "__no_value__"}}}
+        """
+
+    @auth
+    Scenario: Save an item whose stored association keeps a stale lock when copying metadata from parent
+        Given "archive"
+        """
+        [
+            {"_id": "pic-1", "guid": "pic-1", "type": "picture", "headline": "picture", "state": "in_progress"},
+            {"_id": "story-1", "guid": "story-1", "type": "text", "headline": "story", "state": "in_progress",
+             "associations": {"editor_0": {
+                "_id": "pic-1", "guid": "pic-1", "type": "picture", "headline": "picture", "state": "in_progress",
+                "lock_user": "5d385f31fe985ec67a0ca583", "lock_session": "5d385f31fe985ec67a0ca584", "lock_action": "edit"
+             }}}
+        ]
+        """
+        Then we set copy metadata from parent flag
+        When we patch "/archive/story-1"
+        """
+        {"associations": {"editor_0": {
+            "_id": "pic-1", "guid": "pic-1", "type": "picture", "headline": "picture", "state": "in_progress",
+            "description_text": "new caption"
+        }}}
+        """
+        Then we get OK response
+        And we get existing resource
+        """
+        {"associations": {"editor_0": {"_id": "pic-1", "description_text": "new caption", "lock_user": "__no_value__", "lock_session": "__no_value__"}}}
+        """
+
+    @auth
+    @vocabulary
+    Scenario: Save an item whose body embeds a picture locked by another user when copying metadata from parent
+        Given "archive"
+        """
+        [
+            {"_id": "pic-1", "guid": "pic-1", "type": "picture", "headline": "picture", "state": "in_progress"},
+            {"_id": "story-1", "guid": "story-1", "type": "text", "headline": "story", "state": "in_progress"}
+        ]
+        """
+        Then we set copy metadata from parent flag
+        When we patch "/archive/story-1"
+        """
+        {
+            "associations": {"editor_0": null},
+            "fields_meta": {"body_html": {"draftjsState": [{
+                "blocks": [
+                    {"key": "a1", "text": " ", "type": "atomic", "depth": 0, "inlineStyleRanges": [],
+                     "entityRanges": [{"offset": 0, "length": 1, "key": 0}], "data": {}}
+                ],
+                "entityMap": {"0": {"type": "MEDIA", "mutability": "MUTABLE", "data": {"media": {
+                    "_id": "pic-1", "guid": "pic-1", "type": "picture", "headline": "picture", "state": "in_progress",
+                    "renditions": {"original": {"href": "http://localhost:5000/api/upload-raw/pic-1.jpg", "mimetype": "image/jpeg", "width": 800, "height": 600}},
+                    "lock_user": "5d385f31fe985ec67a0ca583", "lock_session": "5d385f31fe985ec67a0ca584", "lock_action": "edit"
+                }}}}
+            }]}}
+        }
+        """
+        Then we get OK response
+        And we get existing resource
+        """
+        {"associations": {"editor_0": {"_id": "pic-1", "lock_user": "__no_value__", "lock_session": "__no_value__"}}}
+        """
+
+    @auth
+    Scenario: Saving an item locked by another user is refused even when it embeds a picture
+        Given "archive"
+        """
+        [
+            {"_id": "pic-1", "guid": "pic-1", "type": "picture", "headline": "picture", "state": "in_progress"},
+            {"_id": "story-1", "guid": "story-1", "type": "text", "headline": "story", "state": "in_progress",
+             "lock_user": "5d385f31fe985ec67a0ca583", "lock_session": "5d385f31fe985ec67a0ca584", "lock_action": "edit"}
+        ]
+        """
+        Then we unset copy metadata from parent flag
+        When we patch "/archive/story-1"
+        """
+        {"associations": {"editor_0": {"_id": "pic-1", "guid": "pic-1", "type": "picture", "headline": "picture"}}}
+        """
+        Then we get error 400
+        """
+        {"_issues": {"validator exception": "403: The item was locked by another user"}}
+        """
