@@ -20,11 +20,13 @@ from .models import (
     AIActionType,
     AIEvent,
     AIProvider,
+    AIProviderConnectionPayload,
     RunActionPayload,
 )
 from .privileges import AI_PRIVILEGE, AI_STUDIO_PRIVILEGE
 from .prompts import SUPPORTED_ACTION_TYPES, USER_ACTIONS
 from .providers import get_client
+from .providers_service import AIProvidersService
 from .rate_limit import TooManyRunsError, check_run_rate
 
 
@@ -67,6 +69,15 @@ class AIProvidersEndpoints(ResourceRestEndpoints):
         super().add_endpoints()
         self.endpoints.append(
             Endpoint(
+                url=f"{self.get_resource_url()}/models",
+                name="ai_providers_unsaved_models",
+                func=self.list_unsaved_models,
+                methods=["POST"],
+                parent=self,
+            )
+        )
+        self.endpoints.append(
+            Endpoint(
                 url=f"{self.get_item_url()}/models",
                 name="ai_provider_models",
                 func=self.list_models,
@@ -89,6 +100,28 @@ class AIProvidersEndpoints(ResourceRestEndpoints):
 
         try:
             models = await get_client(provider).list_models()
+        except AIProviderError as error:
+            raise to_api_error(error, for_administrator=True)
+
+        return Response(body={"models": models}, status_code=200)
+
+    async def list_unsaved_models(self, request: Request) -> Response:
+        """List models with the credentials in the body, which are never stored"""
+
+        body = await request.get_json()
+        if not isinstance(body, dict):
+            raise SuperdeskApiError.badRequestError(message=gettext("The request body must be a JSON object"))
+
+        try:
+            connection = AIProviderConnectionPayload.from_dict(body)
+        except ValidationError as error:
+            raise SuperdeskApiError.badRequestError(
+                message=gettext("Invalid payload"),
+                payload=get_field_errors_from_pydantic_validation_error(error),
+            )
+
+        try:
+            models = await get_client(connection).list_models()
         except AIProviderError as error:
             raise to_api_error(error, for_administrator=True)
 
@@ -243,9 +276,16 @@ class AIActionsEndpoints(ResourceRestEndpoints):
         try:
             result = await service.run(action, payload, user_id=user_id)
         except AIProviderError as error:
-            raise to_api_error(error)
+            raise to_api_error(error, provider_name=await self._provider_name_for_studio_user(request, action))
 
         return Response(body=result, status_code=200)
+
+    async def _provider_name_for_studio_user(self, request: Request, action: AIAction) -> str | None:
+        if not request_user_has_privilege(request, AI_STUDIO_PRIVILEGE):
+            return None
+
+        provider = await AIProvidersService().find_by_id(action.provider)
+        return provider.name if provider else None
 
     async def _get_action(self, request: Request) -> AIAction:
         item_id = request.get_view_args("item_id")

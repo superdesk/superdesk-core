@@ -44,7 +44,7 @@ SUPPORTED_ACTION_TYPES = frozenset(SYSTEM_TEMPLATES) | frozenset(FIELDS_TEMPLATE
 
 #: What an editor can do with the answers of each action type. Suggestions and summaries are a
 #: value for the output field, so they can be applied to it or copied. A rewrite or a translation
-#: can also become a new article, a rewrite an update of the story too.
+#: can also become a new article, a rewrite an update or a duplicate of the story too.
 USER_ACTIONS: dict[AIActionType, tuple[AIUserAction, ...]] = {
     AIActionType.SUGGESTION: (AIUserAction.APPLY, AIUserAction.COPY),
     AIActionType.SUMMARY: (AIUserAction.APPLY, AIUserAction.COPY),
@@ -53,6 +53,7 @@ USER_ACTIONS: dict[AIActionType, tuple[AIUserAction, ...]] = {
         AIUserAction.COPY,
         AIUserAction.CREATE_ARTICLE,
         AIUserAction.CREATE_UPDATE,
+        AIUserAction.CREATE_DUPLICATE,
     ),
     AIActionType.TRANSLATION: (AIUserAction.APPLY, AIUserAction.COPY, AIUserAction.CREATE_ARTICLE),
 }

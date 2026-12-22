@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, NamedTuple
+from typing import Any, NamedTuple, Protocol
 
 from quart_babel import gettext, lazy_gettext
 from quart_babel.speaklater import LazyString
@@ -8,8 +8,14 @@ from superdesk.errors import AlreadyExistsError, SuperdeskApiError
 from .base import AIProviderClient
 from .openai_compatible import OpenAICompatibleClient
 
-if TYPE_CHECKING:
-    from ..models import AIProvider
+
+class AIProviderConnection(Protocol):
+    """A stored ``AIProvider``, or credentials that are not saved yet"""
+
+    provider_type: str
+    base_url: str
+    api_key: str | None
+    config: dict[str, Any]
 
 
 class AIProviderTypeData(NamedTuple):
@@ -50,7 +56,7 @@ def get_provider_type(name: str) -> AIProviderTypeData | None:
     return registered_provider_types.get(name)
 
 
-def get_client(provider: "AIProvider") -> AIProviderClient:
+def get_client(provider: AIProviderConnection) -> AIProviderClient:
     """Build the client used to talk to the given provider
 
     :raises SuperdeskApiError.badRequestError: If the provider holds a type that is not registered,

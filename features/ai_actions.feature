@@ -193,7 +193,7 @@ Feature: AI actions
             "action_types": [
                 {"action_type": "suggestion", "user_actions": ["apply", "copy"], "uses_suggestions_count": true, "writes_input_fields": false},
                 {"action_type": "summary", "user_actions": ["apply", "copy"], "uses_suggestions_count": false, "writes_input_fields": false},
-                {"action_type": "rewrite", "user_actions": ["apply", "copy", "create_article", "create_update"], "uses_suggestions_count": false, "writes_input_fields": true},
+                {"action_type": "rewrite", "user_actions": ["apply", "copy", "create_article", "create_update", "create_duplicate"], "uses_suggestions_count": false, "writes_input_fields": true},
                 {"action_type": "translation", "user_actions": ["apply", "copy", "create_article"], "uses_suggestions_count": false, "writes_input_fields": true}
             ],
             "built_in_text_fields": ["headline", "slugline", "abstract", "body_html", "description_text", "ednote"]
@@ -1237,7 +1237,7 @@ Feature: AI actions
         """
         {
             "_items": [
-                {"name": "Rewrite", "user_actions": ["apply", "copy", "create_article", "create_update"]},
+                {"name": "Rewrite", "user_actions": ["apply", "copy", "create_article", "create_update", "create_duplicate"]},
                 {"name": "Translate", "user_actions": ["apply", "copy", "create_article"]}
             ]
         }

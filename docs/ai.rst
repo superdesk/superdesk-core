@@ -50,6 +50,9 @@ Three resources make it up:
     ``openai_compatible``, which covers OpenAI itself as well as OpenRouter, Azure style gateways
     and local runtimes. ``GET /api/ai_providers/<id>/models`` lists the models a stored provider
     offers and ``POST /api/ai_providers/<id>/test`` reports whether it answers at all.
+    ``POST /api/ai_providers/models`` lists them from the ``provider_type``, ``base_url`` and
+    ``api_key`` in the body instead, so a provider can be set up before it is saved. Nothing in
+    that body is stored.
     ``available_models`` narrows that catalogue to the models an action may be built on, and is
     enforced when an action is saved; leaving it empty allows every model the provider offers.
     ``default_model`` is what an action naming no model falls back to, and is not restricted to
@@ -128,8 +131,11 @@ within two seconds, is tried once more half a second later, within what is left 
 ``AI_REQUEST_TIMEOUT``. Nothing else is retried: once the request has been sent the provider may be
 working on it, and a second request would be paid for twice.
 
-What the provider itself answered is written to the server log. ``GET /api/ai_providers/<id>/models``
-is used by administrators setting a provider up, so it returns that detail as its message instead.
+The kind of failure and the HTTP status the provider answered with are written to the server log.
+``GET /api/ai_providers/<id>/models`` and ``POST /api/ai_providers/models`` are used by administrators
+setting a provider up, so they return that detail as their message instead. An ``auth`` failure of a
+run also names the provider and the status to users with the ``ai_studio`` privilege. The body of the
+provider's answer is never logged or returned.
 
 Timeouts
 ^^^^^^^^
