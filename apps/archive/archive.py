@@ -107,6 +107,10 @@ from apps.archive.highlights_search_mixin import HighlightsSearchMixin
 
 
 EDITOR_KEY_PREFIX = "editor_"
+# A media item's lock guards the media item, not the items that embed a copy of it. Saving the
+# embedding item never writes the embedded copy back to the media item, so lock fields are dropped
+# from associations.
+ASSOCIATION_LOCK_FIELDS = ("lock_user", "lock_session", "lock_time", "lock_action")
 logger = logging.getLogger(__name__)
 
 
@@ -326,6 +330,10 @@ class ArchiveService(AsyncBaseService, HighlightsSearchMixin):
 
             if is_related_content(item_name):
                 continue
+
+            for field in ASSOCIATION_LOCK_FIELDS:
+                stored_item.pop(field, None)
+                item_obj.pop(field, None)
 
             await self._validate_updates(stored_item, item_obj, user)
             if stored_item[ITEM_TYPE] == CONTENT_TYPE.PICTURE:  # create crops
