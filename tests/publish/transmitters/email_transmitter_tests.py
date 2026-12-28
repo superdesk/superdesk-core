@@ -11,7 +11,7 @@
 import os
 from email import policy
 from email.parser import BytesParser
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from superdesk.publish.transmitters.email import EmailPublishService
 from superdesk.tests import TestCase
@@ -55,17 +55,6 @@ class MockMail:
 class EmailPublishServiceTest(TestCase):
     filename = "IPTC-PhotometadataRef-Std2017.1.jpg"
 
-    def setUp(self):
-        init_app(self.app)
-        self._media = self.app.media
-        self.app.media = MockMediaFS()
-        self._mail = self.app.mail
-        self.app.mail = MockMail()
-
-    def tearDown(self):
-        self.app.mail = self._mail
-        self.app.media = self._media
-
     def test_attachment(self):
         queue_item = {
             "item_id": "123",
@@ -86,9 +75,10 @@ class EmailPublishServiceTest(TestCase):
         }
 
         transmitter = EmailPublishService()
-        transmitter._transmit(queue_item=queue_item, subscriber={})
+        with patch.object(self.app, "media", MockMediaFS()), patch.object(self.app, "mail", MockMail()) as mail:
+            transmitter._transmit(queue_item=queue_item, subscriber={})
 
-        message = self.app.mail.send.call_args.args[0]
+        message = mail.send.call_args.args[0]
         parsed = BytesParser(policy=policy.default).parsebytes(message.as_bytes())
         attachments = list(parsed.iter_attachments())
         self.assertEqual(len(attachments), 1)
