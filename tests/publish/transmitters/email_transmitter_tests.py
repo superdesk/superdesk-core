@@ -9,6 +9,8 @@
 # at https://www.sourcefabric.org/superdesk/license
 
 import os
+from email import policy
+from email.parser import BytesParser
 from unittest.mock import Mock
 
 from superdesk.publish.transmitters.email import EmailPublishService
@@ -85,3 +87,11 @@ class EmailPublishServiceTest(TestCase):
 
         transmitter = EmailPublishService()
         transmitter._transmit(queue_item=queue_item, subscriber={})
+
+        message = self.app.mail.send.call_args.args[0]
+        parsed = BytesParser(policy=policy.default).parsebytes(message.as_bytes())
+        attachments = list(parsed.iter_attachments())
+        self.assertEqual(len(attachments), 1)
+        self.assertEqual(attachments[0]["Content-ID"], "MainImage")
+        self.assertEqual(attachments[0].get_content_type(), "image/jpeg")
+        self.assertTrue(attachments[0].get_payload(decode=True))
