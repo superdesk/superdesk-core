@@ -13,9 +13,9 @@ from email import policy
 from email.parser import BytesParser
 from unittest.mock import Mock, patch
 
+from superdesk.emails import SuperdeskMessage
 from superdesk.publish.transmitters.email import EmailPublishService
 from superdesk.tests import TestCase
-from superdesk.publish import init_app
 
 
 class MockMediaFS:
@@ -38,18 +38,6 @@ class MockMediaFS:
         fixture = os.path.normpath(os.path.join(dirname, "../fixtures", "IPTC-PhotometadataRef-Std2017.1.jpg"))
         with open(fixture, "rb") as f:
             return f.read()
-
-
-class MockMail:
-    def __init__(self):
-        self.send = Mock()
-        self.send.side_effect = self._send
-
-    def _send(self, message):
-        if message.subject != "Test Subject":
-            raise ValueError("Unexpected Subjet")
-        if len(message.attachments) != 1:
-            raise Exception("Wrong number of attachments")
 
 
 class EmailPublishServiceTest(TestCase):
@@ -75,10 +63,25 @@ class EmailPublishServiceTest(TestCase):
         }
 
         transmitter = EmailPublishService()
-        with patch.object(self.app, "media", MockMediaFS()), patch.object(self.app, "mail", MockMail()) as mail:
+        with (
+            patch.object(self.app, "media", MockMediaFS()),
+            patch("superdesk.publish.transmitters.email.send_email") as send_email,
+        ):
             transmitter._transmit(queue_item=queue_item, subscriber={})
 
-        message = mail.send.call_args.args[0]
+        send_email.assert_called_once()
+        email_args = send_email.call_args.kwargs
+        self.assertEqual(email_args["subject"], "Test Subject")
+        self.assertEqual(len(email_args["attachments"]), 1)
+        message = SuperdeskMessage(
+            email_args["subject"],
+            sender=email_args["sender"],
+            recipients=email_args["recipients"],
+            body=email_args["text_body"],
+            html=email_args["html_body"],
+            bcc=email_args["bcc"],
+            attachments=email_args["attachments"],
+        )
         parsed = BytesParser(policy=policy.default).parsebytes(message.as_bytes())
         attachments = list(parsed.iter_attachments())
         self.assertEqual(len(attachments), 1)
