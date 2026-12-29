@@ -67,6 +67,13 @@ class AIProvider(ResourceModelWithObjectId):
     label: str | None = None
 
 
+class AIProviderConnectionPayload(BaseModel):
+    provider_type: Annotated[str, validate_provider_type()]
+    base_url: BaseUrlStr
+    api_key: str | None = None
+    config: dict[str, Any] = Field(default_factory=dict)
+
+
 class AIActionType(str, enum.Enum):
     SUGGESTION = "suggestion"
     SUMMARY = "summary"
@@ -96,6 +103,7 @@ class AIUserAction(str, enum.Enum):
     COPY = "copy"
     CREATE_ARTICLE = "create_article"
     CREATE_UPDATE = "create_update"
+    CREATE_DUPLICATE = "create_duplicate"
 
 
 #: Top-level item fields an action may read from or write to, besides the custom text fields.

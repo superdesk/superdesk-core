@@ -694,12 +694,15 @@ class UserActionsTestCase(FieldRunTestCase):
         self.assertEqual(response.status_code, 200, await response.get_data())
         return {action["action_type"]: action for action in (await response.get_json())["_items"]}
 
-    async def test_a_rewrite_can_be_applied_copied_and_made_into_an_article_or_an_update(self):
+    async def test_a_rewrite_can_be_applied_copied_and_made_into_an_article_an_update_or_a_duplicate(self):
         await self._create_action(REWRITE)
 
         available = await self._available()
 
-        self.assertEqual(available["rewrite"]["user_actions"], ["apply", "copy", "create_article", "create_update"])
+        self.assertEqual(
+            available["rewrite"]["user_actions"],
+            ["apply", "copy", "create_article", "create_update", "create_duplicate"],
+        )
 
     async def test_a_translation_can_be_applied_copied_and_made_into_an_article_but_not_an_update(self):
         await self._create_action(TRANSLATION)

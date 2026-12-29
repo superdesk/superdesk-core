@@ -213,6 +213,27 @@ class AIEventsTestCase(AIRunLogTestCase):
                 self.assertIsNone(event.get("model_reported"))
                 self.assertEqual(event["input_chars"], len(BODY_TEXT))
 
+    async def test_rejected_credentials_name_the_provider_only_to_users_who_can_fix_it(self):
+        provider_answer = "API key expired"
+        users = [
+            (USER_WITH_AI_PRIVILEGE, "The AI provider rejected its credentials. Ask an administrator"),
+            (ADMIN_USER, 'The AI provider "OpenRouter" rejected the credentials (HTTP 401)'),
+        ]
+
+        for user, message in users:
+            with self.subTest(user=user["_id"]):
+                self.async_app.auth = StubUserAuth(ADMIN_USER)
+                action = await self._create_action()
+                self.http_mock.post(COMPLETIONS_URL, status=401, body=provider_answer)
+                self.async_app.auth = StubUserAuth(user)
+
+                response = await self._run(action["_id"])
+
+                self.assertEqual(response.status_code, 502)
+                body = await response.get_json()
+                self.assertIn(message, body["_message"])
+                self.assertNotIn(provider_answer, json.dumps(body))
+
     async def test_a_completion_that_cannot_be_read_writes_an_event_with_an_invalid_response(self):
         contents = [
             "   ",
