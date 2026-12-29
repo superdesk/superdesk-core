@@ -9,11 +9,13 @@
 # at https://www.sourcefabric.org/superdesk/license
 
 import os
-from unittest.mock import Mock
+from email import policy
+from email.parser import BytesParser
+from unittest.mock import Mock, patch
 
+from superdesk.emails import SuperdeskMessage
 from superdesk.publish.transmitters.email import EmailPublishService
 from superdesk.tests import TestCase
-from superdesk.publish import init_app
 
 
 class MockMediaFS:
@@ -38,31 +40,8 @@ class MockMediaFS:
             return f.read()
 
 
-class MockMail:
-    def __init__(self):
-        self.send = Mock()
-        self.send.side_effect = self._send
-
-    def _send(self, message):
-        if message.subject != "Test Subject":
-            raise ValueError("Unexpected Subjet")
-        if len(message.attachments) != 1:
-            raise Exception("Wrong number of attachments")
-
-
 class EmailPublishServiceTest(TestCase):
     filename = "IPTC-PhotometadataRef-Std2017.1.jpg"
-
-    def setUp(self):
-        init_app(self.app)
-        self._media = self.app.media
-        self.app.media = MockMediaFS()
-        self._mail = self.app.mail
-        self.app.mail = MockMail()
-
-    def tearDown(self):
-        self.app.mail = self._mail
-        self.app.media = self._media
 
     def test_attachment(self):
         queue_item = {
@@ -84,4 +63,28 @@ class EmailPublishServiceTest(TestCase):
         }
 
         transmitter = EmailPublishService()
-        transmitter._transmit(queue_item=queue_item, subscriber={})
+        with (
+            patch.object(self.app, "media", MockMediaFS()),
+            patch("superdesk.publish.transmitters.email.send_email") as send_email,
+        ):
+            transmitter._transmit(queue_item=queue_item, subscriber={})
+
+        send_email.assert_called_once()
+        email_args = send_email.call_args.kwargs
+        self.assertEqual(email_args["subject"], "Test Subject")
+        self.assertEqual(len(email_args["attachments"]), 1)
+        message = SuperdeskMessage(
+            email_args["subject"],
+            sender=email_args["sender"],
+            recipients=email_args["recipients"],
+            body=email_args["text_body"],
+            html=email_args["html_body"],
+            bcc=email_args["bcc"],
+            attachments=email_args["attachments"],
+        )
+        parsed = BytesParser(policy=policy.default).parsebytes(message.as_bytes())
+        attachments = list(parsed.iter_attachments())
+        self.assertEqual(len(attachments), 1)
+        self.assertEqual(attachments[0]["Content-ID"], "MainImage")
+        self.assertEqual(attachments[0].get_content_type(), "image/jpeg")
+        self.assertTrue(attachments[0].get_payload(decode=True))

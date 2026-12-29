@@ -80,7 +80,7 @@ class EmailPublishService(PublishService):
                             filename=media.name,
                             content_type=media.content_type,
                             data=binary.getvalue(),
-                            headers=[("Content-ID", cid)],
+                            headers={"Content-ID": cid},
                         )
                     )
 
