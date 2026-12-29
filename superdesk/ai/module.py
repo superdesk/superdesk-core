@@ -77,6 +77,14 @@ ai_events_config = ResourceConfig(
             MongoIndexOptions(name="action_id_1", keys=[("action_id", 1)], unique=False),
             MongoIndexOptions(name="user_id_1", keys=[("user_id", 1)], unique=False),
             MongoIndexOptions(name="requested_at_1", keys=[("requested_at", 1)], unique=False),
+            MongoIndexOptions(name="item_type_1_item_id_1", keys=[("item_type", 1), ("item_id", 1)], unique=False),
+            MongoIndexOptions(name="kind_1", keys=[("kind", 1)], unique=False),
+            MongoIndexOptions(name="source_1", keys=[("source", 1)], unique=False),
+            MongoIndexOptions(name="status_1", keys=[("status", 1)], unique=False),
+            MongoIndexOptions(name="outcome_1", keys=[("outcome", 1)], unique=False),
+            MongoIndexOptions(
+                name="desk_id_1_requested_at_-1", keys=[("desk_id", 1), ("requested_at", -1)], unique=False
+            ),
         ]
     ),
     rest_endpoints=RestEndpointConfig(

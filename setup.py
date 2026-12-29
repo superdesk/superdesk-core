@@ -25,7 +25,7 @@ install_requires = [
     "celery[redis]>=5.6.2,<5.8",
     "cerberus>=1.3.2,<1.4",
     "feedparser>=6.0.8,<6.1",
-    "hachoir<=3.3.0",
+    "hachoir<=3.4.0",
     "HermesCache>=0.10.0,<1.3.0",
     "python-magic>=0.4,<0.5",
     "ldap3>=2.2.4,<2.10",
@@ -41,12 +41,12 @@ install_requires = [
     "lxml_html_clean>=0.1.1,<0.5",
     "chardet<6.0",
     "pymongo>=4.9.1,<4.20",
-    "croniter<6.1",
+    "croniter<7.1",
     "python-dateutil<2.10",
     "unidecode>=0.04.21,<=1.4.0",
     "authlib>=1.4.1,!=1.6.0,!=1.6.1,<1.10",
     "draftjs-exporter[lxml]>=6.0,<7.4",
-    "regex>=2020.7.14,<=2026.11.9",
+    "regex>=2020.7.14,<=2026.12.6",
     "flask-oidc-ex>=0.5.5,<0.7",
     # Fix an issue with MarkupSafe 2.1.0 not exporting `soft_unicode`
     "MarkupSafe>2.1",
@@ -58,7 +58,7 @@ install_requires = [
     # There's a breaking change in 2.13 that's affecting our usage, so pinning to 2.12
     "pydantic>=2.7.4,<2.15",
     # Custom repos, with patches applied
-    "eve @ git+https://github.com/superdesk/eve@4b5887726742ee5cd763953602f301eca64eecc4",
+    "eve @ git+https://github.com/superdesk/eve@3a995df1dae5e950fab7f5151657d5f0af458355",
     "eve-elastic @ git+https://github.com/superdesk/eve-elastic@8d1c3c4818a39f3e35037fc4ca723041285da80f",
     "quart>=0.19,<0.23",
     "quart_babel>=1.0.7,<1.1",

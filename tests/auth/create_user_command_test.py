@@ -12,7 +12,7 @@ from superdesk import get_resource_service
 from os.path import dirname, join
 from superdesk.tests import TestCase, markers
 from superdesk.utc import utcnow
-from apps.auth.db.commands import create_user_command_handler, ImportUsersCommand
+from apps.auth.db.commands import create_user_command_handler, HashUserPasswordsCommand, ImportUsersCommand
 
 
 class CreateUserCommandTestCase(TestCase):
@@ -35,6 +35,32 @@ class CreateUserCommandTestCase(TestCase):
             await cmd(user["username"], user["password"], user["email"], admin=True)
             await cmd(user["username"], "new_password", user["email"], admin=True)
             await get_resource_service("auth_db").authenticate(user)
+
+    async def test_hash_passwords_preserves_authentication(self):
+        if self.app.config.get("LDAP_SERVER"):
+            self.skipTest("Database authentication is disabled")
+
+        await create_user_command_handler("legacy", "original-password", "legacy@example.com", admin=True)
+        await create_user_command_handler("existing", "existing-password", "existing@example.com", admin=True)
+        auth_users = get_resource_service("auth_users")
+        legacy = await auth_users.find_one_async(req=None, username="legacy")
+        existing = await auth_users.find_one_async(req=None, username="existing")
+        auth_users.system_update(legacy["_id"], {"password": "original-password"}, legacy)
+
+        await HashUserPasswordsCommand().run()
+
+        migrated = await auth_users.find_one_async(req=None, username="legacy")
+        unchanged = await auth_users.find_one_async(req=None, username="existing")
+        self.assertNotEqual(migrated["password"], "original-password")
+        self.assertEqual(unchanged["password"], existing["password"])
+        auth_db = get_resource_service("auth_db")
+        await auth_db.authenticate({"username": "legacy", "password": "original-password"})
+        await auth_db.authenticate({"username": "existing", "password": "existing-password"})
+
+        await HashUserPasswordsCommand().run()
+        self.assertEqual(
+            (await auth_users.find_one_async(req=None, username="legacy"))["password"], migrated["password"]
+        )
 
     async def test_import_users(self):
         """users:import is working with JSON files"""

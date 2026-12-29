@@ -30,11 +30,13 @@ from .errors import AIAnswerError
 #: The field whose media keys are the item's ``associations``, and whose length ``max_characters`` limits
 BODY_FIELD = "body_html"
 
-MIN_OUTPUT_TOKENS = 512
+#: Enough for a short but markup-heavy article (tables, quotes, embeds), which can take more than one
+#: token per character. Only a ceiling: the model stops when it is done.
+MIN_OUTPUT_TOKENS = 4096
 
-#: A translation grows by up to a third, and a token is about four characters of English but as little
-#: as one of other scripts or of markup
-OUTPUT_TOKENS_PER_CHAR = 0.5
+#: A translation grows by up to a third, and a token is about four characters of English prose but as
+#: little as one of other scripts or of markup
+OUTPUT_TOKENS_PER_CHAR = 1
 
 #: What most models can write in one answer. A longer article fails as cut off.
 MAX_OUTPUT_TOKENS = 16384

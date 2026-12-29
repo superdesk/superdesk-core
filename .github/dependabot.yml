@@ -16,6 +16,10 @@ updates:
         patterns:
           - "lxml"
           - "xmlsec"
+      moto:
+        patterns:
+          - "moto"
+          - "aiomoto"
 
   - package-ecosystem: "github-actions"
     directory: "/"

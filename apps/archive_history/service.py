@@ -19,6 +19,8 @@ from apps.archive.common import ITEM_UPDATE, get_user, ITEM_CREATE, ITEM_FETCH
 from superdesk.metadata.item import CONTENT_STATE, ITEM_STATE
 from superdesk.utc import utcnow
 from apps.item_lock.components.item_lock import LOCK_USER, LOCK_SESSION, LOCK_ACTION, LOCK_TIME
+from superdesk.ai.agents import get_request_agent, record_agent_edit
+from superdesk.ai.models import AIEventItemType
 
 log = logging.getLogger(__name__)
 
@@ -44,6 +46,28 @@ fields_to_remove = [
 ]
 
 
+#: Fields of an item that are not what an agent changes, left out of the fields an AI event names
+INTERNAL_FIELDS = frozenset(
+    [
+        "type",
+        "state",
+        "unique_id",
+        "unique_name",
+        "task",
+        "flags",
+        "format",
+        "pubstatus",
+        "operation",
+        "expiry",
+        "event_id",
+        "schedule_settings",
+        "version_creator",
+        "word_count",
+        "source",
+    ]
+)
+
+
 class ArchiveHistoryResource(Resource):
     endpoint_name = "archive_history"
     resource_methods = ["GET"]
@@ -56,6 +80,8 @@ class ArchiveHistoryResource(Resource):
         "update": {"type": "dict", "nullable": True},
         "version": {"type": "integer"},
         "original_item_id": {"type": "string"},
+        # Set when AI made or was used for the change, see ``superdesk.ai``
+        "ai": {"type": "dict", "nullable": True},
     }
 
     mongo_indexes = {
@@ -146,6 +172,18 @@ class ArchiveHistoryService(AsyncBaseService):
             "update": self._remove_unwanted_fields(update, item),
             "version": item.get(VERSION, 1),
         }
+
+        agent = get_request_agent()
+        if agent is not None:
+            event_id = await record_agent_edit(
+                agent,
+                AIEventItemType.ARCHIVE,
+                item,
+                operation,
+                [name for name in history["update"] or {} if not name.startswith("_") and name not in INTERNAL_FIELDS],
+                history["user_id"],
+            )
+            history["ai"] = agent.to_history(event_id)
 
         await self.post_async([history])
 

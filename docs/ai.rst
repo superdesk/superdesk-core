@@ -50,6 +50,9 @@ Three resources make it up:
     ``openai_compatible``, which covers OpenAI itself as well as OpenRouter, Azure style gateways
     and local runtimes. ``GET /api/ai_providers/<id>/models`` lists the models a stored provider
     offers and ``POST /api/ai_providers/<id>/test`` reports whether it answers at all.
+    ``POST /api/ai_providers/models`` lists them from the ``provider_type``, ``base_url`` and
+    ``api_key`` in the body instead, so a provider can be set up before it is saved. Nothing in
+    that body is stored.
     ``available_models`` narrows that catalogue to the models an action may be built on, and is
     enforced when an action is saved; leaving it empty allows every model the provider offers.
     ``default_model`` is what an action naming no model falls back to, and is not restricted to
@@ -60,9 +63,12 @@ Three resources make it up:
     meant for, how many answers and how long they may be.
 
 ``ai_events``
-    One entry per run, written whether the run succeeded or failed. It holds who ran what, against
-    which item, how long it took and how many characters and tokens went each way. The article
-    text is never stored, only its size.
+    The log of AI use. An ``action_run`` entry is written for every run of an action, whether it
+    succeeded or failed: who ran what, against which item, from where (``source``: ``authoring``,
+    ``mcp`` or ``api``), the action as it was configured at the time, how long it took, how many
+    characters and tokens went each way, and what the editor did with the answers. An
+    ``agent_edit`` entry is written for every change an AI agent saves (see `AI agents`_). The
+    article text is never stored, only its size.
 
 Managing providers and actions and reading the log need the ``ai_studio`` privilege. Running an
 action and reporting what was done with its answers need ``ai``, which is the right an editor
@@ -125,13 +131,16 @@ within two seconds, is tried once more half a second later, within what is left 
 ``AI_REQUEST_TIMEOUT``. Nothing else is retried: once the request has been sent the provider may be
 working on it, and a second request would be paid for twice.
 
-What the provider itself answered is written to the server log. ``GET /api/ai_providers/<id>/models``
-is used by administrators setting a provider up, so it returns that detail as its message instead.
+The kind of failure and the HTTP status the provider answered with are written to the server log.
+``GET /api/ai_providers/<id>/models`` and ``POST /api/ai_providers/models`` are used by administrators
+setting a provider up, so they return that detail as their message instead. An ``auth`` failure of a
+run also names the provider and the status to users with the ``ai_studio`` privilege. The body of the
+provider's answer is never logged or returned.
 
 Timeouts
 ^^^^^^^^
 
-``AI_REQUEST_TIMEOUT``, 25 seconds by default, is how long Superdesk waits for a provider before it
+``AI_REQUEST_TIMEOUT``, 5 seconds less than ``WEB_TIMEOUT`` by default (25 seconds), is how long Superdesk waits for a provider before it
 gives up on a run and answers with a ``timeout`` error.
 
 It is not the only timeout in the path. A run is one HTTP request the client holds open for as long
@@ -144,7 +153,7 @@ as the provider takes, and the server and the proxy in front of it each stop wai
 The shortest of the three wins. When the server or the proxy gives up first the editor gets a
 dropped connection or a gateway error instead of the ``timeout`` message, and the provider is paid
 for a run nobody sees. Large models and long articles can take tens of seconds, so raising
-``AI_REQUEST_TIMEOUT`` only helps together with ``WEB_TIMEOUT`` and the proxy timeout. Superdesk logs
+``AI_REQUEST_TIMEOUT`` only helps together with ``WEB_TIMEOUT`` and the proxy timeout. When it is not set, raising ``WEB_TIMEOUT`` raises it too. Superdesk logs
 a warning at startup when ``AI_REQUEST_TIMEOUT`` is not below ``WEB_TIMEOUT`` or the nginx default;
 it cannot read the proxy configuration, so a proxy with a shorter timeout still has to be checked
 by hand.
@@ -306,12 +315,23 @@ answer longer than ``max_characters`` is returned whole and flagged, never cut:
     }
 
 Report what happened to the answers, against the ``event_id`` the run returned. ``outcome`` is
-``accepted``, ``edited`` or ``discarded``, and ``applied_index`` says which suggestion was taken,
-counting from zero. They are the only two fields an update may carry; the time of the report is
-stamped by the server. ``pending`` is what an entry holds until somebody reports on it and cannot
+``accepted``, ``edited`` or ``discarded``, ``applied_index`` says which suggestion was taken,
+counting from zero, and ``user_action`` says what the editor did with it: one of the
+``user_actions`` of the action type (``apply``, ``copy``, ``create_article``, ``create_update``).
+They are the only fields an update may carry; the time of the report is stamped by the server.
+``apply``, ``copy`` and the create actions mean the answer was used, so with no outcome they are
+reported as ``accepted``, and they cannot go with ``discarded``. ``pending`` is what an entry holds until somebody reports on it and cannot
 be sent back, and ``applied_index`` only goes with ``accepted`` or ``edited``. An outcome can be
 reported again, an accepted suggestion that was edited afterwards for instance; reporting
-``discarded`` clears the ``applied_index`` an earlier report stored.
+``discarded`` clears the ``applied_index`` and the applying ``user_action`` an earlier report
+stored.
+
+When an answer is put into the item (``apply``, a create action, or an accepted or edited outcome
+reported with no user action), an ``ai_action`` entry is added to the history of the item: the action,
+the model and where the run came from, never the answer itself. It is written once per run, so a report
+sent twice adds nothing. A copy went elsewhere, so on its own it adds no history entry; an apply after
+it does. A failed run has no answers, so nothing can be reported on it, and a report must carry an
+outcome or a user action.
 
 Only the user the run was made for may report on it. Holders of ``ai_studio``, who can read the
 whole log anyway, may report on any entry. The answer carries the outcome alone: the editor sending
@@ -325,7 +345,40 @@ it holds ``ai``, which is not enough to read the entry itself.
     }'
 
     {"_id": "68af1c0e2b1a4c0f9a3d1e03", "outcome": "accepted", "applied_index": 0,
-     "outcome_at": "2026-08-27T10:00:14+0000"}
+     "user_action": null, "outcome_at": "2026-08-27T10:00:14+0000"}
+
+AI agents
+^^^^^^^^^
+
+An AI agent changing items through the API, such as the MCP server, says so in the
+``Superdesk-Agent`` header, a JSON object:
+
+.. code:: text
+
+    Superdesk-Agent: {"agent": "superdesk-mcp", "tool": "update_article", "client": "Claude Desktop"}
+
+``agent`` is required; ``tool``, ``client`` and ``model`` are optional. The value is JSON, so text
+outside ASCII travels as ``\u`` escapes and the header stays ASCII. Every change saved while the
+header is on the request, to an article, an event, a planning item or an assignment, writes an
+``agent_edit`` entry to ``ai_events`` (the item, the operation, the names of the fields changed, the
+agent) and tags the history entry of the change with an ``ai`` field, so the history can say the
+change was made by AI. The ``superdesk-mcp`` agent is logged with the ``mcp`` source, any other one
+with ``api``. There is one ``agent_edit`` entry per history entry, so a request that writes several
+history entries (a planning item with its coverages, for instance) writes as many.
+
+A request made with a delegated MCP token is logged as an MCP agent's change whether it sends the
+header or not, as the token says where it comes from; the header then only adds the tool, the app
+and the model.
+
+Before this log, the MCP server wrote a record of its changes onto the items, under
+``extra.ai_provenance``, which is sent to subscribers. Data update ``00036`` removes it, and its
+``ai_provenance`` subject tag, from production, the published and archived items, the Content API copy
+subscribers read, and the item history. The legal archive is left as the record of what was published.
+The update changes Mongo only: reindex Elastic (``python manage.py app:index_from_mongo``) for search
+to stop showing it, or leave it to go as each item is saved again.
+
+The header is a statement by the client, like any other: it adds to the log but grants nothing.
+What the request may do is still decided by the privileges of the user it is made for.
 
 Rewrite and translation
 ^^^^^^^^^^^^^^^^^^^^^^^
@@ -344,9 +397,10 @@ provider answers with the same sections, not JSON:
     <field name="body_html"><p>The council met on Tuesday.</p></field>
 
 A run fails, with an ``invalid_response`` error and a message for the editor, when the answer is
-cut off by the provider (the article is too long for the model), or when a section is missing,
-repeated, empty or not one that was sent. The ``max_tokens`` of the request is set from the size of
-the text, with room for a translation to grow, up to 16,384. A field that has no text is not sent.
+cut off by the provider (it reached ``max_tokens``), or when a section is missing, repeated, empty
+or not one that was sent. The ``max_tokens`` of the request is 4,096 plus one token per character
+sent, up to 16,384: markup and translations take more tokens than English prose, and the model
+stops when it is done, so a high ceiling costs nothing. A field that has no text is not sent.
 
 A field with HTML (the body for instance) is sent as HTML, answered as HTML and cleaned to the tags
 the editor can read back (paragraphs, headings, bold, italic, links, lists, tables, quotes). Images,
@@ -454,5 +508,5 @@ Failures raise ``AIProviderError`` with a ``kind`` (``auth``, ``rate_limit``, ``
 call is async only.
 
 Two conventions for new callers: keep the call server side, the browser never talks to a model
-directly, and write an ``ai_events`` entry with your own ``source`` value so the usage shows up
-next to the editorial actions in the log.
+directly, and write an ``ai_events`` entry with the ``api`` source so the usage shows up next to the
+editorial actions in the log.

@@ -68,7 +68,9 @@ class AIAnswerError(AIProviderError):
         super().__init__(AIErrorKind.INVALID_RESPONSE, message)
 
 
-def to_api_error(error: AIProviderError, for_administrator: bool = False) -> AIApiError:
+def to_api_error(
+    error: AIProviderError, for_administrator: bool = False, provider_name: str | None = None
+) -> AIApiError:
     """Convert a provider failure into the HTTP error to answer the client with
 
     The message is written for an editor unless ``for_administrator`` is set. The provider's own
@@ -79,6 +81,8 @@ def to_api_error(error: AIProviderError, for_administrator: bool = False) -> AIA
     An ``auth`` failure is answered with a gateway error rather than a 401 or 403: the request
     itself was authenticated, it is the stored provider credentials that an administrator has to
     fix, and a 401 would send the client to the login screen.
+
+    Pass ``provider_name`` only for a user who can fix the provider: an ``auth`` failure then names it.
     """
 
     logger.warning("AI provider request failed (%s): %s", error.kind.value, error.message)
@@ -91,7 +95,14 @@ def to_api_error(error: AIProviderError, for_administrator: bool = False) -> AIA
         message = gettext("The AI service took too long to answer. Try again later.")
     elif error.kind == AIErrorKind.AUTH:
         status_code = 502
-        message = gettext("The AI service is not set up correctly. Ask an administrator to check it.")
+        if provider_name is not None:
+            message = gettext(
+                'The AI provider "{name}" rejected the credentials (HTTP {status}). Check its API key in AI Studio.'
+            ).format(name=provider_name, status=error.status_code)
+        else:
+            message = gettext(
+                "The AI provider rejected its credentials. Ask an administrator to check the provider in AI Studio."
+            )
     elif error.kind == AIErrorKind.INVALID_RESPONSE:
         status_code = 502
         message = (

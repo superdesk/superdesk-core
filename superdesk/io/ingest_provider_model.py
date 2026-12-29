@@ -189,15 +189,17 @@ class IngestProviderService(AsyncBaseService):
 
     async def on_created_async(self, docs):
         for doc in docs:
+            name = doc.get("name")
             await notify_and_add_activity(
                 ACTIVITY_CREATE,
                 "Created Ingest Channel {{name}}",
                 self.datasource,
+                email_message=f"Created Ingest Channel {name}",
                 item=None,
                 user_list=[
                     user.to_dict() for user in await UsersResourceModel.get_by_user_type(UserTypeEnum.ADMINISTRATOR)
                 ],
-                name=doc.get("name"),
+                name=name,
                 provider_id=doc.get("_id"),
             )
             push_notification("ingest_provider:create", provider_id=str(doc.get("_id")))
@@ -223,15 +225,17 @@ class IngestProviderService(AsyncBaseService):
         do_notification = updates.get("notifications", {}).get(
             "on_update", original.get("notifications", {}).get("on_update", True)
         )
+        name = updates.get("name", original.get("name"))
         await notify_and_add_activity(
             ACTIVITY_UPDATE,
             "updated Ingest Channel {{name}}",
             self.datasource,
+            email_message=f"updated Ingest Channel {name}",
             item=None,
             user_list=[user.to_dict() for user in await UsersResourceModel.get_by_user_type(UserTypeEnum.ADMINISTRATOR)]
             if do_notification
             else None,
-            name=updates.get("name", original.get("name")),
+            name=name,
             provider_id=original.get("_id"),
         )
 
@@ -254,13 +258,14 @@ class IngestProviderService(AsyncBaseService):
                 ACTIVITY_EVENT,
                 "{{status}} Ingest Channel {{name}}",
                 self.datasource,
+                email_message=f"{status} Ingest Channel {name}",
                 item=None,
                 user_list=[
                     user.to_dict() for user in await UsersResourceModel.get_by_user_type(UserTypeEnum.ADMINISTRATOR)
                 ]
                 if do_notification
                 else None,
-                name=updates.get("name", original.get("name")),
+                name=name,
                 status=status,
                 provider_id=original.get("_id"),
             )
@@ -280,15 +285,17 @@ class IngestProviderService(AsyncBaseService):
         """
         Overriding to send notification and record activity about channel deletion.
         """
+        name = doc.get("name")
         await notify_and_add_activity(
             ACTIVITY_DELETE,
             "Deleted Ingest Channel {{name}}",
             self.datasource,
+            email_message=f"Deleted Ingest Channel {name}",
             item=None,
             user_list=[
                 user.to_dict() for user in await UsersResourceModel.get_by_user_type(UserTypeEnum.ADMINISTRATOR)
             ],
-            name=doc.get("name"),
+            name=name,
             provider_id=doc.get(ID_FIELD),
         )
         push_notification("ingest_provider:delete", provider_id=str(doc.get(ID_FIELD)))

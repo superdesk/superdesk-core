@@ -151,6 +151,22 @@ Feature: User preferences
         Then we get error 404
 
     @auth
+    Scenario: Reject privilege-bearing preference updates
+        Given we have sessions "/sessions"
+        When we get "/preferences/#SESSION_ID#"
+        When we patch "/preferences/#SESSION_ID#"
+        """
+        {
+            "user_type": "user",
+            "role": "attacker-role",
+            "privileges": {"users": 1},
+            "user_preferences": {},
+            "session_preferences": {}
+        }
+        """
+        Then we get error 400
+
+    @auth
     Scenario: Get active privileges from user with preferences
         Given we have sessions "/sessions"
 

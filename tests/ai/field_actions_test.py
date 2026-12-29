@@ -330,9 +330,9 @@ class PlaceholderNumbersTestCase(IsolatedAsyncioTestCase):
 
 
 class MaxTokensTestCase(IsolatedAsyncioTestCase):
-    async def test_the_budget_is_the_floor_plus_half_a_token_for_each_character_sent(self):
-        self.assertEqual(FieldsRequest({"headline": "Hi"}).max_tokens, 513)
-        self.assertEqual(FieldsRequest({"headline": "x" * 4000}).max_tokens, 2512)
+    async def test_the_budget_is_the_floor_plus_a_token_for_each_character_sent(self):
+        self.assertEqual(FieldsRequest({"headline": "Hi"}).max_tokens, 4098)
+        self.assertEqual(FieldsRequest({"headline": "x" * 4000}).max_tokens, 8096)
 
     async def test_the_budget_stops_at_the_cap(self):
         self.assertEqual(FieldsRequest({"headline": "x" * 40_000}).max_tokens, 16384)

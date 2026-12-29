@@ -38,6 +38,9 @@ class AuditResource(Resource):
         "formatters",
         "ai",
         "ai_data_op",
+        # Provider entries hold the API key, and AI events are a log of their own
+        "ai_providers",
+        "ai_events",
         "archive_autosave",
         "archive_lock",
         "preferences",

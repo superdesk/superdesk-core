@@ -11,9 +11,11 @@
 # at https://www.sourcefabric.org/superdesk/license
 
 from apps.preferences import PreferencesService
+from superdesk.resource_fields import ETAG, LAST_UPDATED
 from superdesk.preferences import get_user_notification_preferences
 from superdesk.tests import TestCase
 from superdesk.types import User
+from unittest.mock import AsyncMock, Mock, patch
 
 
 class PreferenceTests(TestCase):
@@ -174,3 +176,35 @@ class PreferenceTests(TestCase):
         user["user_preferences"]["email:notification"] = {"enabled": False}
         preferences = get_user_notification_preferences(user, "test")
         assert preferences["email"] is False
+
+    async def test_preference_update_uses_server_generated_metadata(self):
+        backend = Mock()
+        backend.find_one.return_value = {
+            "_id": "user-id",
+            ETAG: "old-etag",
+            LAST_UPDATED: "old-updated",
+            "user_preferences": {},
+        }
+        service = PreferencesService("preferences", backend=backend)
+        session_service = Mock()
+        session_service.find_one_async = AsyncMock(return_value={"user": "user-id"})
+        generated_updated = "new-updated"
+
+        async def update_with_generated_metadata(_, __, updates, ___):
+            self.assertNotIn(ETAG, updates)
+            self.assertNotIn(LAST_UPDATED, updates)
+            updates[ETAG] = "new-etag"
+            updates[LAST_UPDATED] = generated_updated
+
+        with (
+            patch("apps.preferences.get_resource_service", return_value=session_service),
+            patch("apps.preferences.request", new=Mock(view_args={"_id": "session-id"})),
+            patch("apps.preferences.AsyncBaseService.update_async", new=update_with_generated_metadata),
+            patch.object(service, "enhance_document_with_user_privileges_async", new=AsyncMock()),
+            patch("apps.preferences.enhance_document_with_default_prefs"),
+        ):
+            updates = {"user_preferences": {"archive:view": {"view": "compact"}}}
+            await service.update_async("session-id", updates, {"_id": "session-id"})
+
+        self.assertEqual(updates[ETAG], "new-etag")
+        self.assertEqual(updates[LAST_UPDATED], generated_updated)

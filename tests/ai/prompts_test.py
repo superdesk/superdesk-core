@@ -274,10 +274,16 @@ class UserActionsTestCase(IsolatedAsyncioTestCase):
             with self.subTest(action_type=action_type):
                 self.assertEqual(USER_ACTIONS[action_type], (AIUserAction.APPLY, AIUserAction.COPY))
 
-    async def test_a_rewrite_can_also_be_made_into_an_article_or_an_update(self):
+    async def test_a_rewrite_can_also_be_made_into_an_article_an_update_or_a_duplicate(self):
         self.assertEqual(
             USER_ACTIONS[AIActionType.REWRITE],
-            (AIUserAction.APPLY, AIUserAction.COPY, AIUserAction.CREATE_ARTICLE, AIUserAction.CREATE_UPDATE),
+            (
+                AIUserAction.APPLY,
+                AIUserAction.COPY,
+                AIUserAction.CREATE_ARTICLE,
+                AIUserAction.CREATE_UPDATE,
+                AIUserAction.CREATE_DUPLICATE,
+            ),
         )
 
     async def test_a_translation_can_also_be_made_into_an_article_but_not_an_update(self):

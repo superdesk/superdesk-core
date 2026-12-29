@@ -343,7 +343,7 @@ class ElasticResources:
 
         if len(resource_configs) == 0:
             raise ValueError("Resources not found")
-        if len(resource_names) > 1:
+        elif len(resource_configs) > 1:
             raise ValueError("Multiple prefixes found, searching multiple clusters not supported")
 
         client = self.get_client(resource_names[0])
@@ -371,7 +371,7 @@ class ElasticResources:
 
         if len(resource_configs) == 0:
             raise ValueError("Resources not found")
-        if len(resource_names) > 1:
+        elif len(resource_configs) > 1:
             raise ValueError("Multiple prefixes found, searching multiple clusters not supported")
 
         client = self.get_client_async(resource_names[0])

@@ -69,6 +69,8 @@ class LegalArchiveHistoryResource(LegalResource, ArchiveHistoryResource):
     schema.update(
         {
             "update": {"type": "dict", "schema": {}},
+            # Copied from ``archive_history``: says AI made or was used for the change
+            "ai": {"type": "dict", "nullable": True},
         }
     )
     datasource = {"source": LEGAL_ARCHIVE_HISTORY_NAME}
