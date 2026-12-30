@@ -1413,6 +1413,10 @@ NO_CUSTOM_CROPS = strtobool(env("NO_CUSTOM_CROPS", "false"))
 AUTH_SERVER_EXPIRATION_DELAY = env("AUTH_SERVER_EXPIRATION_TIME", 60 * 60 * 24)  # 1 day by default
 AUTH_SERVER_SHARED_SECRET = env("AUTH_SERVER_SHARED_SECRET", "")
 
+# Keep the delegated OAuth browser flow opt-in while the feature remains experimental and route coverage is limited.
+AUTH_SERVER_DELEGATED_BROWSER_ENABLED = strtobool(env("AUTH_SERVER_DELEGATED_BROWSER_ENABLED", "false"))
+AUTH_SERVER_DELEGATED_SAML_FORCE_AUTHN = strtobool(env("AUTH_SERVER_DELEGATED_SAML_FORCE_AUTHN", "True"))
+
 #: Add missing keywords to *keywords* vocabulary when item is published
 #:
 #: .. versionadded:: 2.0

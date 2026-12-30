@@ -482,6 +482,22 @@ async def insert_into_versions_async(id_=None, doc=None):
         insert_versioning_documents(ARCHIVE, doc_in_archive_collection)
 
 
+def require_delegated_publish_scope():
+    from apps.auth import get_auth
+    from superdesk.auth_server.delegated_scopes import PUBLISH_SCOPE, parse_delegated_scopes
+
+    auth = get_auth()
+    if auth.get("delegated") and PUBLISH_SCOPE not in (parse_delegated_scopes(auth.get("scope")) or frozenset()):
+        raise SuperdeskApiError.forbiddenError(message=_("A publish scope is required to change scheduling."))
+
+
+def validate_delegated_lock_metadata(doc):
+    from apps.auth import require_lock_session
+
+    if any(doc.get(field) is not None for field in ("lock_user", "lock_session", "lock_time", "lock_action")):
+        require_lock_session()
+
+
 def remove_unwanted(doc):
     """Remove attributes unecessary to superdesk from documents.
 
