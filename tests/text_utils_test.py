@@ -6,6 +6,13 @@ from superdesk import text_utils
 
 
 class WordCountTestCase(unittest.TestCase):
+    def test_empty_html_documents(self):
+        for markup in ("<!doctype html>", "<html></html>"):
+            with self.subTest(markup=markup):
+                self.assertEqual("", text_utils.get_text(markup, content="html"))
+                self.assertEqual(0, text_utils.get_word_count(markup))
+                self.assertEqual(0, text_utils.get_par_count(markup))
+
     def test_word_count_whitespace_string(self):
         self.assertEqual(0, text_utils.get_word_count("   "))
 

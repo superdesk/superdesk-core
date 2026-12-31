@@ -115,7 +115,13 @@ def parse_html(html, content="xml", lf_on_block=False, space_on_elements=False, 
         # HTMLParser otherwise normalizes carriage returns to line feeds.
         html = html.replace("\r", "&#13;")
         parser = etree.HTMLParser(recover=True, remove_blank_text=True)
-        root = fragment_fromstring(html, create_parent="div", parser=parser)
+        try:
+            root = fragment_fromstring(html, create_parent="div", parser=parser)
+        except (etree.ParserError, AssertionError):
+            document = etree.fromstring(html, parser)
+            if document is not None and (document.tag != "html" or len(document) or document.text):
+                raise
+            root = etree.Element("div")
     else:
         raise ValueError("invalid content: {}".format(content))
     if lf_on_block:
