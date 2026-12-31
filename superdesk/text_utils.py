@@ -61,7 +61,7 @@ def get_text(markup, content="xml", lf_on_block=False, space_on_elements=False, 
     if the markup can't be parsed, it will be returned unchanged
     :param str markup: string to convert to plain text
     :param str content: 'xml' or 'html', as in parse_html
-    :param bool lf_on_block: if True, add a line feed on block elements' tail
+    :param bool lf_on_block: if True, separate block elements with line feeds
     :param bool space_on_elements: if True, add a space on each element's tail
         mainly used to count words with non HTML markup
     :param str space: space string which is used when `space_on_elements` is enabled
@@ -164,7 +164,8 @@ def sanitize_html(html, remove_tags=None, kill_tags=None, remove_attrs=None) -> 
     if kill_tags is None:
         kill_tags = ["script", "style", "head"]
 
-    root_elem = lxml_html.fromstring(html)
+    # HTMLParser otherwise normalizes carriage returns to line feeds.
+    root_elem = lxml_html.fromstring(html.replace("\r", "&#13;"))
     cleaner_options = {"add_nofollow": False, "kill_tags": kill_tags, "remove_tags": remove_tags}
     if remove_attrs is not None:
         cleaner_options["safe_attrs"] = (set(lxml_html.defs.safe_attrs) | {"style"}) - set(remove_attrs)

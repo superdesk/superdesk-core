@@ -2,9 +2,41 @@ from superdesk import etree as sd_etree
 from superdesk.tests import TestCase
 from lxml import etree, html
 from textwrap import dedent
+from unittest.mock import patch
 
 
 class ParseHtmlTestCase(TestCase):
+    def test_preserve_text_outside_html_elements(self):
+        parsed = sd_etree.parse_html("plain text", content="html")
+        self.assertEqual(etree.tostring(parsed, encoding="unicode", method="text"), "plain text")
+
+        parsed = sd_etree.parse_html("before <strong>bold</strong> after", content="html")
+        self.assertEqual(etree.tostring(parsed, encoding="unicode", method="text"), "before bold after")
+
+    def test_preserve_embed_comments(self):
+        markup = (
+            '<!-- EMBED START Image {id: "editor_0"} --><figure><img src="a.jpg"/></figure><!-- EMBED END Image -->'
+        )
+        parsed = sd_etree.parse_html(markup, content="html")
+        self.assertEqual(sd_etree.to_string(parsed), markup)
+
+    def test_html_document_uses_body(self):
+        markup = "<html><head><title>Title</title></head><body>before<p>Body</p>after</body></html>"
+        parsed = sd_etree.parse_html(markup, content="html")
+        self.assertEqual(sd_etree.to_string(parsed), "before<p>Body</p>after")
+
+    def test_empty_html_and_doctype(self):
+        for markup in ("", "  ", "<!doctype html>", "<html></html>", "<!doctype html><html></html>"):
+            with self.subTest(markup=markup):
+                parsed = sd_etree.parse_html(markup, content="html")
+                self.assertEqual(etree.tostring(parsed, encoding="unicode"), "<div/>")
+
+    def test_fragment_errors_for_nonempty_document_propagate(self):
+        for error in (etree.ParserError("parse failed"), AssertionError("parse failed")):
+            with self.subTest(error=type(error)), patch("superdesk.etree.fragment_fromstring", side_effect=error):
+                with self.assertRaises(type(error)):
+                    sd_etree.parse_html("<p>content</p>", content="html")
+
     def test_encode_carriage_return(self):
         text = "This is first line.\r\nThis is second line.\r\n"
         parsed = sd_etree.parse_html(text)
