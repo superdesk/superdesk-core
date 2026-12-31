@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Returning to your application</title></head>
+<body>
+  <main>
+    <p>Returning to your application. If you are not redirected, <a id="continue" href="{{ callback }}">continue</a>.</p>
+  </main>
+  <script nonce="{{ script_nonce }}">window.location.replace(document.getElementById("continue").href);</script>
+</body>
+</html>

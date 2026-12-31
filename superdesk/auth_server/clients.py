@@ -16,6 +16,7 @@ from superdesk.commands import cli
 from superdesk.types import AuthServerClientResource, allowed_auth_server_scopes
 from superdesk.core import json
 from superdesk.core.resources.validators import get_field_errors_from_pydantic_validation_error
+from superdesk.auth_server.delegated_scopes import DELEGATED_SCOPES, READ_SCOPE
 
 
 logger = logging.getLogger(__name__)
@@ -25,17 +26,18 @@ logger = logging.getLogger(__name__)
 @click.argument("name")
 @click.option("--client-id", "-i", help="ObjectId compatible client id (keep empty to generate one)")
 @click.option("--password", "-p", help="client password (keep empty to generate it)")
+@click.option("--mcp-redirect-uri", help="Register a delegated MCP client with this exact callback URI")
 @click.option(
     "--scope",
     "-s",
     multiple=True,
     default=[],
-    type=click.Choice(allowed_auth_server_scopes),
+    type=click.Choice(allowed_auth_server_scopes | DELEGATED_SCOPES),
     help="scopes allowed (one or more of {allowed_scopes})".format(
-        allowed_scopes=", ".join(allowed_auth_server_scopes)
+        allowed_scopes=", ".join(sorted(allowed_auth_server_scopes | DELEGATED_SCOPES))
     ),
 )
-async def cli_auth_server_register_client(name, client_id, password, scope):
+async def cli_auth_server_register_client(name, client_id, password, mcp_redirect_uri, scope):
     """Register a client to authentication server
 
     A client name is needed, and an id and password will be generated and displayed once
@@ -53,7 +55,16 @@ async def cli_auth_server_register_client(name, client_id, password, scope):
 
     try:
         clients = await AuthServerClientResource.get_service().create(
-            [AuthServerClientResource(id=client_id, name=name, password=password, scope=scope)]
+            [
+                AuthServerClientResource(
+                    id=client_id,
+                    name=name,
+                    password=password,
+                    scope=list(scope) if scope else ([READ_SCOPE] if mcp_redirect_uri else []),
+                    client_type="mcp" if mcp_redirect_uri else "service",
+                    redirect_uri=mcp_redirect_uri,
+                )
+            ]
         )
         client = clients[0]
         print(f"Client {client.name} has been registered with id '{client.id}' and password {client.password}")
@@ -74,9 +85,9 @@ async def cli_auth_server_register_client(name, client_id, password, scope):
     "-s",
     multiple=True,
     default=[],
-    type=click.Choice(allowed_auth_server_scopes),
+    type=click.Choice(allowed_auth_server_scopes | DELEGATED_SCOPES),
     help="scopes allowed (one or more of {allowed_scopes})".format(
-        allowed_scopes=", ".join(allowed_auth_server_scopes)
+        allowed_scopes=", ".join(sorted(allowed_auth_server_scopes | DELEGATED_SCOPES))
     ),
 )
 @click.option("--client-id", "-i", help="ObjectId compatible client id")

@@ -20,12 +20,18 @@ The authentication flow with js client is:
 
 import logging
 import superdesk
+from typing import TYPE_CHECKING, cast
 
 from superdesk.core import get_app_config
 from superdesk.flask import render_template
 from apps.auth.auth import AuthResource
+from apps.auth.errors import UserDisabledError
 from apps.auth.service import AuthService
+from superdesk.users.errors import UserInactiveError
 from superdesk.validation import ValidationError
+
+if TYPE_CHECKING:
+    from superdesk.users.services import DBUsersService
 
 
 RESOURCE = "oauth"
@@ -57,30 +63,35 @@ async def auth_user(email, userdata=None):
 
     :param email: user email address
     """
-    # we don't get email from service
+    data = await authenticate_external_user(email, userdata)
+    return await render_template(AUTHORIZED_TEMPLATE, data=data or {"error": 404})
+
+
+async def authenticate_external_user(email, userdata=None):
+    """Create a Superdesk session for an identity verified by an external provider."""
     if userdata and userdata.get("email"):
         email = userdata["email"]
     elif userdata:
         userdata.setdefault("email", email)
     data = [{"email": email}]
     if not email:
-        return await render_template(AUTHORIZED_TEMPLATE, data={"error": 404})
+        return None
     try:
         await superdesk.get_resource_service(RESOURCE).post_async(data)
         data[0]["_id"] = str(data[0]["_id"])
         data[0]["user"] = str(data[0]["user"])
         if userdata:
             await superdesk.get_resource_service("users").update_external_user_async(data[0]["user"], userdata)
-        return await render_template(AUTHORIZED_TEMPLATE, data=data[0])
+        return data[0]
     except ValueError:
         if not get_app_config("USER_EXTERNAL_CREATE") or not userdata:
-            return await render_template(AUTHORIZED_TEMPLATE, data={"error": 404})
+            return None
 
     # create new user using userdata
     # and re-run auth
     try:
         user = await superdesk.get_resource_service("users").create_external_user_async(userdata)
-        return await auth_user(user["email"])
+        return await authenticate_external_user(user["email"])
     except ValidationError as err:  # can't create user, so let it fail on next iteration
         logger.error(
             "can not create user automaticaly, userdata is not valid",
@@ -90,7 +101,41 @@ async def auth_user(email, userdata=None):
             },
         )
 
-    return await auth_user(None)
+    return None
+
+
+async def resolve_external_user(email, userdata=None):
+    """Resolve a verified external identity without creating a login session."""
+    if userdata and userdata.get("email"):
+        email = userdata["email"]
+    elif userdata:
+        userdata.setdefault("email", email)
+    if not email:
+        return None
+
+    service = cast(OAuthService, superdesk.get_resource_service(RESOURCE))
+    users = cast("DBUsersService", superdesk.get_resource_service("users"))
+    user = await service.authenticate({"email": email})
+    if not user and get_app_config("USER_EXTERNAL_CREATE") and userdata:
+        try:
+            created = await users.create_external_user_async(userdata)
+        except ValidationError as err:
+            logger.error(
+                "can not create user automaticaly, userdata is not valid",
+                extra={"userdata": userdata, "errors": err},
+            )
+            return None
+        user = await service.authenticate({"email": created["email"]})
+        userdata = None
+    if not user:
+        return None
+    if "is_enabled" in user and not user.get("is_enabled", False):
+        raise UserDisabledError()
+    if not user.get("is_active", False):
+        raise UserInactiveError()
+    if userdata:
+        await users.update_external_user_async(str(user["_id"]), userdata)
+    return user
 
 
 def init_app(app) -> None:
