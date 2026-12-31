@@ -14,7 +14,7 @@ from . import macro_replacement_fields
 from decimal import Decimal
 from collections import OrderedDict
 
-RATE_SERVICE = "http://download.finance.yahoo.com/d/quotes.csv?s={}=X&f=nl1d1"
+RATE_SERVICE = "https://allratestoday.com/api/compat/exchangerate-host/latest?base={}&symbols={}"
 
 
 def to_currency(value, places=2, curr="", sep=",", dp=".", pos="", neg="-", trailneg=""):
@@ -69,8 +69,9 @@ def to_currency(value, places=2, curr="", sep=",", dp=".", pos="", neg="-", trai
 
 def get_rate(from_currency, to_currency):
     """Get the exchange rate."""
-    r = requests.get(RATE_SERVICE.format(from_currency + to_currency), timeout=5)
-    return Decimal(r.text.split(",")[1])
+    r = requests.get(RATE_SERVICE.format(from_currency, to_currency), timeout=5)
+    r.raise_for_status()
+    return r.json(parse_float=Decimal)["rates"][to_currency]
 
 
 def format_output(original, converted):
